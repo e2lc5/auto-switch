@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto Switch 设置</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 9.5h12.2l-3.6-3.6"></path>
+            <path d="M19.5 14.5H7.3l3.6 3.6"></path>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <span class="brand-name">Auto Switch</span>
+          <span class="brand-sub">代理切换设置</span>
+        </div>
+      </div>
+      <span id="mode-pill" class="mode-pill" data-mode="direct">当前模式：读取中…</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="nav" aria-label="设置导航">
+        <a href="#profiles" class="nav-item active" data-target="profiles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2.2"></rect><rect x="3.5" y="13" width="17" height="7" rx="2.2"></rect><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"></path></svg>
+          <span>代理服务器</span>
+        </a>
+        <a href="#auto" class="nav-item" data-target="auto">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"></circle><path d="M12 9.5V13l2.4 1.5M9.5 2.5h5M12 2.5v3"></path></svg>
+          <span>自动模式</span>
+        </a>
+        <a href="#backup" class="nav-item" data-target="backup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7.5 10.5 4.5 4.5 4.5-4.5"></path><path d="M4 17.5v1.2A2.3 2.3 0 0 0 6.3 21h11.4a2.3 2.3 0 0 0 2.3-2.3v-1.2"></path></svg>
+          <span>备份与恢复</span>
+        </a>
+      </nav>
+      <div class="side-card">
+        <span class="side-card-label">使用提示</span>
+        <p>点击浏览器工具栏中的 Auto Switch 图标，即可快速切换直连、代理与自动模式，并查看自动模式倒计时。</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section id="profiles" class="section">
+        <div class="section-head">
+          <div>
+            <h2>代理服务器</h2>
+            <p>管理代理配置。代理模式与自动模式都使用标记为“当前”的配置。</p>
+          </div>
+          <button id="add-profile" class="primary-button" type="button">+ 新建代理</button>
+        </div>
+
+        <div class="profiles-layout">
+          <div class="profile-list-panel">
+            <div id="profile-list" class="profile-list" role="listbox" aria-label="代理配置列表">
+              <div class="empty-state">正在读取配置…</div>
+            </div>
+            <p id="profile-count" class="list-foot">共 0 个配置</p>
+          </div>
+          <div id="editor-panel" class="editor-panel card">
+            <div class="empty-state">正在读取配置…</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="auto" class="section">
+        <div class="section-head">
+          <div>
+            <h2>自动模式</h2>
+            <p>自动模式先以直连运行；检测到请求后开始倒计时，结束时自动切换到当前代理。</p>
+          </div>
+        </div>
+
+        <div class="card auto-card">
+          <div class="delay-row">
+            <div class="delay-copy">
+              <label for="auto-delay" class="input-label">请求后等待时间</label>
+              <p class="input-help">首个 HTTP / HTTPS / WebSocket 请求触发计时，等待期间保持直连。</p>
+            </div>
+            <div class="delay-input-wrap">
+              <input id="auto-delay" type="number" min="1" max="86400" step="1" inputmode="numeric" aria-describedby="delay-error">
+              <span class="delay-unit">秒</span>
+            </div>
+          </div>
+          <p id="delay-error" class="field-error" role="alert"></p>
+          <div class="preset-row" id="delay-presets" aria-label="快捷等待时间">
+            <button type="button" class="preset" data-seconds="3">3 秒</button>
+            <button type="button" class="preset" data-seconds="5">5 秒</button>
+            <button type="button" class="preset" data-seconds="10">10 秒</button>
+            <button type="button" class="preset" data-seconds="30">30 秒</button>
+            <button type="button" class="preset" data-seconds="60">60 秒</button>
+          </div>
+
+          <div class="timeline">
+            <div class="timeline-step">
+              <span class="step-index">1</span>
+              <div>
+                <strong>开启自动模式</strong>
+                <p>在弹窗中选择“自动”。此时立即恢复直连，并清空上一次的计时状态。</p>
+              </div>
+            </div>
+            <div class="timeline-step">
+              <span class="step-index">2</span>
+              <div>
+                <strong>检测到网络请求</strong>
+                <p>任意标签页发起 HTTP、HTTPS 或 WebSocket 请求时，开始按设定的等待时间倒计时。</p>
+              </div>
+            </div>
+            <div class="timeline-step">
+              <span class="step-index">3</span>
+              <div>
+                <strong>倒计时结束后切换代理</strong>
+                <p>自动启用“当前”代理配置，并在本次浏览器会话中保持代理，直到切换模式或点击“重新计时”。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 7.8h.01"></path></svg>
+            <p>计时开始后不会因为新的请求而重置；点击弹窗中的“重新计时”可回到等待请求状态。浏览器重启后，自动模式会重新等待首个请求。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="backup" class="section">
+        <div class="section-head">
+          <div>
+            <h2>备份与恢复</h2>
+            <p>导出或导入代理配置与自动模式等待时间（不包含当前模式）。</p>
+          </div>
+        </div>
+
+        <div class="card backup-card">
+          <div class="backup-actions">
+            <button id="export-config" class="secondary-button" type="button">导出配置</button>
+            <button id="import-config" class="secondary-button" type="button">导入配置</button>
+            <input id="import-file" type="file" accept="application/json,.json" hidden>
+            <button id="restore-defaults" class="danger-ghost-button" type="button">恢复默认配置</button>
+          </div>
+          <p class="input-help backup-help">导出的 JSON 文件包含所有代理配置（含代理认证密码）和自动模式等待时间，请妥善保管。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="save-bar" id="save-bar">
+    <div class="save-bar-inner">
+      <div class="save-status">
+        <span class="save-dot" id="save-dot" aria-hidden="true"></span>
+        <span id="save-status-text">所有更改已保存</span>
+      </div>
+      <div class="save-actions">
+        <button id="discard-changes" class="secondary-button" type="button" disabled>撤销更改</button>
+        <button id="save-changes" class="primary-button" type="button" disabled>保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
