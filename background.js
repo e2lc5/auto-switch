@@ -1,28 +1,44 @@
 import {
-  AUTO_PHASES,
+  LIMITS,
   MESSAGE_TYPES,
   MODES,
+  ROUTES,
   STORAGE_KEYS,
+  buildPacScript,
   buildProxyConfig,
-  createIdleAuto,
+  createId,
+  findRuleForHost,
   getActiveProfile,
   getRequestHost,
-  normalizeAutoState,
+  isLocalHost,
   normalizeConfig,
+  normalizePattern,
+  normalizeRuntime,
+  resolveRoute,
   sanitizeSettingsDraft,
+  toBaseDomain,
   validateSettingsDraft,
 } from './core.js';
 
-const ALARM_NAME = 'auto-switch-deadline';
 const DIRECT_CONFIG = Object.freeze({ mode: 'direct' });
 const REQUEST_FILTER = Object.freeze({
   urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'],
 });
+const MAX_PENDING = 200;
 
 let initialized = false;
 let queue = Promise.resolve();
-let autoTimer = null;
+let cachedConfig = null;
+const pending = new Map();
 const authAttempted = new Set();
+
+function tr(key, fallback) {
+  try {
+    return chrome.i18n.getMessage(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 function userError(message, details) {
   const error = new Error(message);
@@ -60,51 +76,44 @@ async function readConfig() {
   if (!raw || JSON.stringify(config) !== JSON.stringify(raw)) {
     await chrome.storage.local.set({ [key]: config });
   }
+  cachedConfig = config;
   return config;
 }
 
 async function writeConfig(config) {
+  cachedConfig = config;
   await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: config });
 }
 
-async function readAuto() {
-  const key = STORAGE_KEYS.AUTO;
+async function readRuntime() {
+  const key = STORAGE_KEYS.RUNTIME;
   const stored = await chrome.storage.session.get(key);
-  return normalizeAutoState(stored[key]);
+  return normalizeRuntime(stored[key]);
 }
 
-async function writeAuto(config, auto) {
-  await chrome.storage.session.set({ [STORAGE_KEYS.AUTO]: auto });
-  await updateBadge(config, auto);
+async function writeRuntime(runtime) {
+  await chrome.storage.session.set({ [STORAGE_KEYS.RUNTIME]: runtime });
 }
 
-function updateBadge(config, auto) {
+function updateBadge(config) {
   const mode = config.mode;
-  const activeProfile = getActiveProfile(config);
-  let text = '直';
+  let text = 'D';
   let color = '#16a34a';
-  let title = 'Auto Switch · 直连模式';
+  let title = chrome.i18n.getMessage('badgeDirect') || 'Auto Switch · 直连';
 
   if (mode === MODES.PROXY) {
-    text = '代';
+    const profile = getActiveProfile(config);
+    text = 'P';
     color = '#2563eb';
-    title = activeProfile
-      ? `Auto Switch · 代理模式 · ${activeProfile.name}（${activeProfile.host}:${activeProfile.port}）`
-      : 'Auto Switch · 代理模式';
+    title = profile
+      ? `${chrome.i18n.getMessage('badgeProxy') || 'Auto Switch · 代理'} · ${profile.name}`
+      : chrome.i18n.getMessage('badgeProxy') || 'Auto Switch · 代理';
   } else if (mode === MODES.AUTO) {
-    text = '自';
-    if (auto.phase === AUTO_PHASES.PROXIED) {
-      color = '#7c3aed';
-      title = activeProfile
-        ? `Auto Switch · 自动模式 · 已切换到 ${activeProfile.name}`
-        : 'Auto Switch · 自动模式 · 已切换到代理';
-    } else if (auto.phase === AUTO_PHASES.WAITING) {
-      color = '#d97706';
-      title = 'Auto Switch · 自动模式 · 倒计时中';
-    } else {
-      color = '#d97706';
-      title = 'Auto Switch · 自动模式 · 等待请求';
-    }
+    text = 'A';
+    color = '#7c3aed';
+    const count = config.auto?.rules?.length || 0;
+    const template = chrome.i18n.getMessage('badgeAuto') || 'Auto Switch · 自动（{COUNT} 条规则）';
+    title = template.replace('{COUNT}', String(count));
   }
 
   const tasks = [
@@ -120,192 +129,181 @@ function updateBadge(config, auto) {
   });
 }
 
-function clearAutoTimeout() {
-  if (autoTimer !== null) {
-    clearTimeout(autoTimer);
-    autoTimer = null;
-  }
-}
-
-function clearAutoTimer() {
-  clearAutoTimeout();
-  chrome.alarms.clear(ALARM_NAME).catch(() => {});
-}
-
-function scheduleAuto(auto) {
-  clearAutoTimeout();
-  if (auto.phase !== AUTO_PHASES.WAITING || !Number.isFinite(auto.deadline)) {
-    clearAutoTimer();
-    return;
-  }
-
-  const delay = Math.max(0, auto.deadline - Date.now());
-  autoTimer = setTimeout(() => {
-    autoTimer = null;
-    run(() => handleDeadline()).catch(() => {});
-  }, delay);
-  // 同名闹钟会被 Chrome 直接替换，用于 Service Worker 被回收后的兜底唤醒。
-  chrome.alarms.create(ALARM_NAME, { when: auto.deadline });
-}
-
 async function setChromeProxy(proxyConfig) {
   await chrome.proxy.settings.set({ value: proxyConfig, scope: 'regular' });
 }
 
-async function applyConfigToChrome(config, auto) {
-  const shouldUseProxy = config.mode === MODES.PROXY
-    || (config.mode === MODES.AUTO && auto.phase === AUTO_PHASES.PROXIED);
-
-  if (shouldUseProxy) {
-    await setChromeProxy(buildProxyConfig(MODES.PROXY, getActiveProfile(config)));
-  } else {
+async function applyProxy(config) {
+  if (config.mode === MODES.DIRECT) {
     await setChromeProxy(DIRECT_CONFIG);
+    return;
   }
+  if (config.mode === MODES.PROXY) {
+    await setChromeProxy(buildProxyConfig(MODES.PROXY, getActiveProfile(config)));
+    return;
+  }
+  await setChromeProxy({
+    mode: 'pac_script',
+    pacScript: { data: buildPacScript(config), mandatory: true },
+  });
 }
 
-function buildState(config, auto) {
+function assertModeUsable(config) {
+  if (config.mode === MODES.DIRECT) return;
+  buildPacScript(config);
+}
+
+function buildState(config, runtime) {
   return {
     config,
-    auto,
+    runtime: { ...runtime, pending: pending.size },
     now: Date.now(),
   };
 }
 
 async function initialize() {
   const config = await readConfig();
-  const auto = await readAuto();
-
-  if (config.mode !== MODES.AUTO) {
-    const idleAuto = createIdleAuto();
-    await applyConfigToChrome(config, idleAuto);
-    clearAutoTimer();
-    await writeAuto(config, idleAuto);
-    return;
-  }
-
-  if (auto.phase === AUTO_PHASES.WAITING && Date.now() >= auto.deadline) {
-    await activateAutoProxy(config, auto);
-    return;
-  }
-
-  await applyConfigToChrome(config, auto);
-  if (auto.phase === AUTO_PHASES.WAITING) {
-    scheduleAuto(auto);
-  } else {
-    clearAutoTimer();
-  }
-  await writeAuto(config, auto);
-}
-
-async function activateAutoProxy(config, auto) {
-  let proxyConfig;
+  pending.clear();
   try {
-    proxyConfig = buildProxyConfig(MODES.PROXY, getActiveProfile(config));
-    await setChromeProxy(proxyConfig);
+    await applyProxy(config);
   } catch (error) {
-    console.error('[Auto Switch] 自动切换代理失败', error);
-    clearAutoTimer();
-    await writeAuto(config, createIdleAuto());
-    return;
+    console.error('[Auto Switch] 应用代理配置失败', error);
+    await setChromeProxy(DIRECT_CONFIG);
   }
-
-  clearAutoTimer();
-  await writeAuto(config, { ...auto, phase: AUTO_PHASES.PROXIED });
+  updateBadge(config);
+  await writeRuntime(await readRuntime());
 }
 
-async function handleDeadline() {
-  const config = await readConfig();
-  const auto = await readAuto();
-
-  if (config.mode !== MODES.AUTO || auto.phase !== AUTO_PHASES.WAITING) {
-    clearAutoTimer();
-    return;
-  }
-
-  if (Date.now() < auto.deadline) {
-    scheduleAuto(auto);
-    return;
-  }
-
-  await activateAutoProxy(config, auto);
+function clearPending(requestId) {
+  const item = pending.get(requestId);
+  if (!item) return false;
+  clearTimeout(item.timer);
+  pending.delete(requestId);
+  return true;
 }
 
-async function handleRequest(details) {
+/**
+ * 请求登记（同步）：需要在 onBeforeRequest 中立即登记，否则 onCompleted
+ * 可能先于异步读配置返回，导致已完成的请求被误判为超时。
+ */
+function trackRequestSync(details) {
+  if (!cachedConfig || cachedConfig.mode !== MODES.AUTO) return;
+
+  const host = getRequestHost(details.url);
+  if (!host || isLocalHost(host)) return;
+  if (resolveRoute(cachedConfig, host) !== ROUTES.DIRECT) return;
+  if (details.requestId && pending.has(details.requestId)) return;
+  if (pending.size >= MAX_PENDING) return;
+
+  const timeoutSec = cachedConfig.auto?.timeoutSec || LIMITS.DEFAULT_TIMEOUT_SEC;
+  const requestId = details.requestId || `anon-${Date.now()}-${Math.random()}`;
+  const timer = setTimeout(() => {
+    pending.delete(requestId);
+    run(() => handleTimeout(host)).catch(() => {});
+  }, timeoutSec * 1000);
+
+  pending.set(requestId, { host, timer, startedAt: Date.now() });
+}
+
+/**
+ * 直连连接超时：把该域名（归并到主域名）迁移到代理地址区。
+ * 被固定（locked）的规则保持用户选择，不再自动迁移。
+ */
+async function handleTimeout(host) {
   const config = await readConfig();
   if (config.mode !== MODES.AUTO) return;
 
-  const auto = await readAuto();
-  const now = Date.now();
-
-  if (auto.phase === AUTO_PHASES.WAITING) {
-    if (now >= auto.deadline) {
-      await activateAutoProxy(config, auto);
-    }
-    return;
+  const rules = config.auto.rules;
+  const existing = findRuleForHost(rules, host);
+  if (existing) {
+    if (existing.locked) return;
+    if (existing.route === ROUTES.PROXY) return;
+    existing.route = ROUTES.PROXY;
+    existing.auto = true;
+  } else {
+    if (config.auto.defaultRoute === ROUTES.PROXY) return;
+    const base = toBaseDomain(host);
+    if (!base) return;
+    const pattern = `*.${base}`;
+    if (rules.length >= LIMITS.MAX_RULES) return;
+    if (rules.some((rule) => rule.pattern === pattern)) return;
+    rules.push({
+      id: createId(),
+      pattern,
+      route: ROUTES.PROXY,
+      locked: false,
+      auto: true,
+    });
   }
 
-  if (auto.phase !== AUTO_PHASES.IDLE) return;
+  if (!Object.values(MODES).includes(config.mode)) return;
 
-  const nextAuto = {
-    phase: AUTO_PHASES.WAITING,
-    triggerAt: now,
-    deadline: now + config.autoDelaySec * 1000,
-    triggerHost: getRequestHost(details.url),
-  };
-  await writeAuto(config, nextAuto);
-  scheduleAuto(nextAuto);
+  await writeConfig(config);
+  try {
+    await applyProxy(config);
+  } catch (error) {
+    console.error('[Auto Switch] 自动迁移后应用 PAC 失败', error);
+  }
+  updateBadge(config);
+
+  const runtime = await readRuntime();
+  const pattern = existing ? existing.pattern : `*.${toBaseDomain(host)}`;
+  runtime.learned = [
+    { pattern, host, at: Date.now() },
+    ...runtime.learned.filter((item) => item.pattern !== pattern),
+  ].slice(0, LIMITS.MAX_LEARNED_EVENTS);
+  runtime.lastLearnedAt = Date.now();
+  await writeRuntime(runtime);
 }
 
 async function setMode(mode) {
   if (!Object.values(MODES).includes(mode)) {
-    throw userError('无效的模式');
+    throw userError(tr('errInvalidMode', '无效的模式'));
   }
 
   const config = await readConfig();
   const nextConfig = { ...config, mode };
+  assertModeUsable(nextConfig);
 
-  if (mode !== MODES.DIRECT) {
-    buildProxyConfig(MODES.PROXY, getActiveProfile(nextConfig));
-  }
+  pending.forEach((item) => clearTimeout(item.timer));
+  pending.clear();
 
-  const nextAuto = createIdleAuto();
-  await applyConfigToChrome(nextConfig, nextAuto);
-  clearAutoTimer();
+  await applyProxy(nextConfig);
   await writeConfig(nextConfig);
-  await writeAuto(nextConfig, nextAuto);
-  return buildState(nextConfig, nextAuto);
+  updateBadge(nextConfig);
+
+  const runtime = await readRuntime();
+  if (mode !== MODES.AUTO) {
+    runtime.pending = 0;
+    await writeRuntime(runtime);
+  }
+  return buildState(nextConfig, runtime);
 }
 
 async function setActiveProfile(profileId) {
   const config = await readConfig();
   const profile = config.profiles.find((item) => item.id === profileId);
   if (!profile) {
-    throw userError('代理配置不存在');
+    throw userError(tr('errProfileMissing', '代理配置不存在'));
   }
 
   const nextConfig = { ...config, activeProfileId: profileId };
-  const auto = await readAuto();
+  assertModeUsable(nextConfig);
 
   if (config.mode !== MODES.DIRECT) {
-    buildProxyConfig(MODES.PROXY, profile);
-  }
-
-  const shouldApply = config.mode === MODES.PROXY
-    || (config.mode === MODES.AUTO && auto.phase === AUTO_PHASES.PROXIED);
-  if (shouldApply) {
-    await setChromeProxy(buildProxyConfig(MODES.PROXY, profile));
+    await applyProxy(nextConfig);
   }
 
   await writeConfig(nextConfig);
-  await writeAuto(nextConfig, auto);
-  return buildState(nextConfig, auto);
+  updateBadge(nextConfig);
+  return buildState(nextConfig, await readRuntime());
 }
 
 async function saveSettings(payload) {
   const draft = {
     profiles: payload?.profiles,
     activeProfileId: payload?.activeProfileId,
-    autoDelaySec: payload?.autoDelaySec,
+    auto: payload?.auto,
   };
   const validation = validateSettingsDraft(draft);
   if (validation.errors.length) {
@@ -318,77 +316,102 @@ async function saveSettings(payload) {
     ...config,
     profiles: clean.profiles,
     activeProfileId: clean.activeProfileId,
-    autoDelaySec: clean.autoDelaySec,
+    auto: clean.auto,
   };
 
-  let oldAuto = await readAuto();
-  if (nextConfig.mode !== MODES.AUTO && oldAuto.phase !== AUTO_PHASES.IDLE) {
-    oldAuto = createIdleAuto();
-  }
-
-  const activeProfile = getActiveProfile(nextConfig);
-  if (nextConfig.mode !== MODES.DIRECT) {
-    buildProxyConfig(MODES.PROXY, activeProfile);
-  }
-
-  const shouldApplyNow = nextConfig.mode === MODES.PROXY
-    || (nextConfig.mode === MODES.AUTO && oldAuto.phase === AUTO_PHASES.PROXIED);
-  if (shouldApplyNow) {
-    await setChromeProxy(buildProxyConfig(MODES.PROXY, activeProfile));
-  }
-
   await writeConfig(nextConfig);
-
-  if (nextConfig.mode === MODES.AUTO && oldAuto.phase === AUTO_PHASES.WAITING) {
-    const deadline = oldAuto.triggerAt + nextConfig.autoDelaySec * 1000;
-    const delayChanged = deadline !== oldAuto.deadline;
-    if (delayChanged) {
-      const nextAuto = { ...oldAuto, deadline };
-      if (Date.now() >= deadline) {
-        clearAutoTimer();
-        await activateAutoProxy(nextConfig, nextAuto);
-      } else {
-        await writeAuto(nextConfig, nextAuto);
-        scheduleAuto(nextAuto);
-      }
-    } else {
-      await writeAuto(nextConfig, oldAuto);
-    }
-  } else {
-    await writeAuto(nextConfig, oldAuto);
-  }
-
-  const finalAuto = await readAuto();
-  return buildState(nextConfig, finalAuto);
+  await applyProxy(nextConfig);
+  updateBadge(nextConfig);
+  return buildState(nextConfig, await readRuntime());
 }
 
-async function resetAuto() {
-  const config = await readConfig();
-  const auto = createIdleAuto();
+async function addRule(payload) {
+  const pattern = normalizePattern(payload?.pattern);
+  if (!pattern) throw userError(tr('errPatternInvalid', '地址格式无效，请填写 *.example.com 或 example.com'));
+  const route = payload?.route === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
 
-  if (config.mode === MODES.AUTO) {
-    await setChromeProxy(DIRECT_CONFIG);
+  const config = await readConfig();
+  if (config.auto.rules.some((rule) => rule.pattern === pattern)) {
+    throw userError(tr('errRuleExists', `地址「${pattern}」已存在`).replace('{PATTERN}', pattern));
   }
-  clearAutoTimer();
-  await writeAuto(config, auto);
-  return buildState(config, auto);
+  if (config.auto.rules.length >= LIMITS.MAX_RULES) {
+    throw userError(tr('errRuleLimit', `最多只能记录 ${LIMITS.MAX_RULES} 条地址规则`).replace('{MAX}', String(LIMITS.MAX_RULES)));
+  }
+
+  config.auto.rules.push({ id: createId(), pattern, route, locked: Boolean(payload?.locked), auto: false });
+  await writeConfig(config);
+  if (config.mode === MODES.AUTO) await applyProxy(config);
+  updateBadge(config);
+  return buildState(config, await readRuntime());
+}
+
+async function deleteRule(ruleId) {
+  const config = await readConfig();
+  const index = config.auto.rules.findIndex((rule) => rule.id === ruleId);
+  if (index < 0) throw userError(tr('errRuleMissing', '规则不存在'));
+
+  config.auto.rules.splice(index, 1);
+  await writeConfig(config);
+  if (config.mode === MODES.AUTO) await applyProxy(config);
+  updateBadge(config);
+  return buildState(config, await readRuntime());
+}
+
+async function clearRules(route) {
+  if (!Object.values(ROUTES).includes(route)) throw userError(tr('errRouteInvalid', '通道无效'));
+
+  const config = await readConfig();
+  const before = config.auto.rules.length;
+  config.auto.rules = config.auto.rules.filter((rule) => rule.route !== route);
+  if (config.auto.rules.length === before) {
+    return buildState(config, await readRuntime());
+  }
+
+  await writeConfig(config);
+  if (config.mode === MODES.AUTO) await applyProxy(config);
+  updateBadge(config);
+  return buildState(config, await readRuntime());
+}
+
+/**
+ * 手动指定通道：同时标记为固定，避免被 10 秒失败检测再次迁移。
+ */
+async function setRuleRoute(payload) {
+  const ruleId = payload?.ruleId;
+  const route = payload?.route;
+  if (!Object.values(ROUTES).includes(route)) throw userError(tr('errRouteInvalid', '通道无效'));
+
+  const config = await readConfig();
+  const rule = config.auto.rules.find((item) => item.id === ruleId);
+  if (!rule) throw userError(tr('errRuleMissing', '规则不存在'));
+
+  rule.route = route;
+  rule.locked = true;
+  rule.auto = false;
+
+  await writeConfig(config);
+  if (config.mode === MODES.AUTO) await applyProxy(config);
+  updateBadge(config);
+  return buildState(config, await readRuntime());
+}
+
+async function toggleRuleLock(payload) {
+  const config = await readConfig();
+  const rule = config.auto.rules.find((item) => item.id === payload?.ruleId);
+  if (!rule) throw userError(tr('errRuleMissing', '规则不存在'));
+
+  rule.locked = !rule.locked;
+  if (rule.locked) rule.auto = false;
+
+  await writeConfig(config);
+  if (config.mode === MODES.AUTO) await applyProxy(config);
+  updateBadge(config);
+  return buildState(config, await readRuntime());
 }
 
 async function getState() {
   const config = await readConfig();
-  let auto = await readAuto();
-
-  if (config.mode !== MODES.AUTO) {
-    if (auto.phase !== AUTO_PHASES.IDLE) {
-      auto = createIdleAuto();
-      await writeAuto(config, auto);
-    }
-  } else if (auto.phase === AUTO_PHASES.WAITING && Date.now() >= auto.deadline) {
-    await activateAutoProxy(config, auto);
-    auto = await readAuto();
-  }
-
-  return buildState(config, auto);
+  return buildState(config, await readRuntime());
 }
 
 async function handleMessage(message) {
@@ -401,21 +424,24 @@ async function handleMessage(message) {
       return { state: await setActiveProfile(message.profileId) };
     case MESSAGE_TYPES.SAVE_SETTINGS:
       return { state: await saveSettings(message.settings) };
-    case MESSAGE_TYPES.RESET_AUTO:
-      return { state: await resetAuto() };
+    case MESSAGE_TYPES.ADD_RULE:
+      return { state: await addRule(message) };
+    case MESSAGE_TYPES.DELETE_RULE:
+      return { state: await deleteRule(message.ruleId) };
+    case MESSAGE_TYPES.CLEAR_RULES:
+      return { state: await clearRules(message.route) };
+    case MESSAGE_TYPES.SET_RULE_ROUTE:
+      return { state: await setRuleRoute(message) };
+    case MESSAGE_TYPES.TOGGLE_RULE_LOCK:
+      return { state: await toggleRuleLock(message) };
     default:
-      throw userError('未知操作');
+      throw userError(tr('errUnknownAction', '未知操作'));
   }
 }
 
 async function resolveProxyAuth() {
   const config = await readConfig();
   if (config.mode === MODES.DIRECT) return null;
-
-  if (config.mode === MODES.AUTO) {
-    const auto = await readAuto();
-    if (auto.phase !== AUTO_PHASES.PROXIED) return null;
-  }
 
   const profile = getActiveProfile(config);
   if (!profile || (!profile.username && !profile.password)) return null;
@@ -437,7 +463,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     .catch((error) => {
       sendResponse({
         ok: false,
-        error: error?.message || '操作失败',
+        error: error?.message || tr('actionFailed', '操作失败'),
         details: error?.details,
       });
     });
@@ -446,7 +472,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.webRequest.onBeforeRequest.addListener((details) => {
   if (details.tabId < 0) return;
-  run(() => handleRequest(details)).catch(() => {});
+  trackRequestSync(details);
+}, REQUEST_FILTER);
+
+chrome.webRequest.onCompleted.addListener((details) => {
+  clearPending(details.requestId);
+}, REQUEST_FILTER);
+
+chrome.webRequest.onErrorOccurred.addListener((details) => {
+  clearPending(details.requestId);
 }, REQUEST_FILTER);
 
 chrome.webRequest.onAuthRequired.addListener(
@@ -477,29 +511,19 @@ chrome.webRequest.onAuthRequired.addListener(
   ['asyncBlocking'],
 );
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== ALARM_NAME) return;
-  run(() => handleDeadline()).catch(() => {});
-});
-
 chrome.runtime.onInstalled.addListener(() => {
   run(async () => {
-    clearAutoTimer();
-    const config = await readConfig();
-    const auto = createIdleAuto();
-    await applyConfigToChrome(config, auto);
-    await writeConfig(config);
-    await writeAuto(config, auto);
+    pending.forEach((item) => clearTimeout(item.timer));
+    pending.clear();
+    await initialize();
   }).catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
   run(async () => {
-    clearAutoTimer();
-    const config = await readConfig();
-    const auto = createIdleAuto();
-    await applyConfigToChrome(config, auto);
-    await writeAuto(config, auto);
+    pending.forEach((item) => clearTimeout(item.timer));
+    pending.clear();
+    await initialize();
   }).catch(() => {});
 });
 

@@ -1,0 +1,446 @@
+{
+  "appName": {
+    "message": "Auto Switch - 智能代理切换"
+  },
+  "appDesc": {
+    "message": "按域名自动分流：直连地址直接访问，代理地址走代理；直连连接超过设定时间未成功会自动移入代理区。"
+  },
+  "brandSub": {
+    "message": "智能代理切换"
+  },
+  "bypassCount": {
+    "message": "{COUNT} 条绕过"
+  },
+  "allProxied": {
+    "message": "全部走代理"
+  },
+  "badgeDirect": {
+    "message": "Auto Switch · 直连模式"
+  },
+  "badgeProxy": {
+    "message": "Auto Switch · 代理模式"
+  },
+  "badgeAuto": {
+    "message": "Auto Switch · 自动模式"
+  },
+  "modeDirect": {
+    "message": "直连"
+  },
+  "modeProxy": {
+    "message": "代理"
+  },
+  "modeAuto": {
+    "message": "自动"
+  },
+  "modeDirectDesc": {
+    "message": "不经过代理"
+  },
+  "modeProxyDesc": {
+    "message": "固定使用代理"
+  },
+  "modeAutoDesc": {
+    "message": "按地址自动分流"
+  },
+  "profileLabel": {
+    "message": "代理配置"
+  },
+  "profileHintDirect": {
+    "message": "切换至代理或自动模式时使用"
+  },
+  "profileHintProxy": {
+    "message": "代理模式正在使用此配置"
+  },
+  "profileHintAuto": {
+    "message": "自动模式中的代理通道使用此配置"
+  },
+  "manageButton": {
+    "message": "管理"
+  },
+  "statusCurrent": {
+    "message": "当前状态"
+  },
+  "directTitle": {
+    "message": "直连模式已启用"
+  },
+  "directDesc": {
+    "message": "所有流量直接连接，不经过代理服务器。"
+  },
+  "proxyTitle": {
+    "message": "代理已启用"
+  },
+  "proxyNoProfile": {
+    "message": "未选择代理配置"
+  },
+  "proxyDesc": {
+    "message": "所有流量固定经过代理服务器。"
+  },
+  "autoTitle": {
+    "message": "自动模式已启用"
+  },
+  "autoDesc": {
+    "message": "按地址名单分流：直连区直接访问，代理区走代理。"
+  },
+  "autoStatDirect": {
+    "message": "直连地址"
+  },
+  "autoStatProxy": {
+    "message": "代理地址"
+  },
+  "autoUnit": {
+    "message": "条"
+  },
+  "autoLastLearned": {
+    "message": "最近自动迁移：{PATTERN}"
+  },
+  "autoNoLearned": {
+    "message": "暂无自动迁移记录"
+  },
+  "autoTimeoutNote": {
+    "message": "直连超过 {SEC} 秒未成功会自动移入代理区"
+  },
+  "autoManage": {
+    "message": "管理名单"
+  },
+  "footerNote": {
+    "message": "配置仅保存在本机浏览器"
+  },
+  "fullSettings": {
+    "message": "完整设置 →"
+  },
+  "optionsTitle": {
+    "message": "Auto Switch 设置"
+  },
+  "navProfiles": {
+    "message": "代理服务器"
+  },
+  "navAuto": {
+    "message": "自动模式"
+  },
+  "navBackup": {
+    "message": "备份与恢复"
+  },
+  "sideTipTitle": {
+    "message": "使用提示"
+  },
+  "sideTip": {
+    "message": "点击浏览器工具栏中的 Auto Switch 图标快速切换模式；在自动模式下按域名分流，连接失败的域名会自动进入代理区。"
+  },
+  "profilesTitle": {
+    "message": "代理服务器"
+  },
+  "profilesDesc": {
+    "message": "管理代理配置。代理模式与自动模式中的代理通道都使用标记为“当前”的配置。"
+  },
+  "addProfile": {
+    "message": "+ 新建代理"
+  },
+  "profileCount": {
+    "message": "共 {COUNT} 个配置"
+  },
+  "autoSectionTitle": {
+    "message": "自动模式"
+  },
+  "autoSectionDesc": {
+    "message": "自动模式按域名名单分流：直连区直接访问，代理区的域名及其子域名都走代理。直连连接超过判定时间仍未成功时，域名会自动移入代理区。"
+  },
+  "defaultRouteLabel": {
+    "message": "未匹配地址的默认通道"
+  },
+  "defaultRouteHelp": {
+    "message": "地址名单中没有命中任何规则时使用此通道。"
+  },
+  "timeoutLabel": {
+    "message": "直连失败判定时间"
+  },
+  "timeoutHelp": {
+    "message": "直连连接在设定时间内没有建立成功，就把该域名移入代理地址区；被固定的规则不受影响。"
+  },
+  "timeoutUnit": {
+    "message": "秒"
+  },
+  "directListTitle": {
+    "message": "直连地址"
+  },
+  "directListDesc": {
+    "message": "始终直连，例如国内站点；可固定防止被自动迁移。"
+  },
+  "proxyListTitle": {
+    "message": "代理地址"
+  },
+  "proxyListDesc": {
+    "message": "该地址及其全部子域名都走代理。"
+  },
+  "searchPlaceholder": {
+    "message": "搜索地址…"
+  },
+  "addPlaceholder": {
+    "message": "*.example.com"
+  },
+  "addButton": {
+    "message": "添加"
+  },
+  "clearButton": {
+    "message": "清空"
+  },
+  "clearConfirmDirect": {
+    "message": "确定清空直连地址区吗？"
+  },
+  "clearConfirmProxy": {
+    "message": "确定清空代理地址区吗？"
+  },
+  "emptyDirect": {
+    "message": "还没有直连地址"
+  },
+  "emptyProxy": {
+    "message": "还没有代理地址"
+  },
+  "emptySearch": {
+    "message": "没有匹配的地址"
+  },
+  "pinLockedTitle": {
+    "message": "已固定：不会被自动迁移，点击取消固定"
+  },
+  "pinUnlockedTitle": {
+    "message": "未固定：点击固定到当前通道"
+  },
+  "deleteRuleTitle": {
+    "message": "删除"
+  },
+  "tagAuto": {
+    "message": "自动迁移"
+  },
+  "ruleCount": {
+    "message": "{COUNT} 条"
+  },
+  "backupTitle": {
+    "message": "备份与恢复"
+  },
+  "backupDesc": {
+    "message": "导出或导入代理配置与地址名单（不包含当前模式）。"
+  },
+  "backupHelp": {
+    "message": "导出的 JSON 文件包含所有代理配置（含代理认证密码）与地址名单，请妥善保管。"
+  },
+  "exportConfig": {
+    "message": "导出配置"
+  },
+  "importConfig": {
+    "message": "导入配置"
+  },
+  "restoreDefaults": {
+    "message": "恢复默认配置"
+  },
+  "saveSettings": {
+    "message": "保存设置"
+  },
+  "discardChanges": {
+    "message": "撤销更改"
+  },
+  "savedAll": {
+    "message": "所有更改已保存"
+  },
+  "unsavedChanges": {
+    "message": "有未保存的更改"
+  },
+  "saving": {
+    "message": "正在保存…"
+  },
+  "settingsSaved": {
+    "message": "设置已保存"
+  },
+  "modePill": {
+    "message": "当前模式：{MODE}"
+  },
+  "restoreConfirm": {
+    "message": "确定恢复默认配置吗？恢复后仍需点击“保存设置”才会生效。"
+  },
+  "exportDirty": {
+    "message": "请先保存设置后再导出"
+  },
+  "exportDone": {
+    "message": "配置已导出"
+  },
+  "importTooLarge": {
+    "message": "配置文件过大（最大 1 MB）"
+  },
+  "importBadJson": {
+    "message": "无法解析 JSON 文件"
+  },
+  "importInvalid": {
+    "message": "不是有效的 Auto Switch 配置文件"
+  },
+  "importLoaded": {
+    "message": "已载入配置，请点击“保存设置”使其生效"
+  },
+  "importFailed": {
+    "message": "导入失败：{MESSAGE}"
+  },
+  "defaultsLoaded": {
+    "message": "已载入默认配置，请点击“保存设置”使其生效"
+  },
+  "discarded": {
+    "message": "已撤销未保存的更改"
+  },
+  "ruleAdded": {
+    "message": "已添加地址"
+  },
+  "ruleInvalid": {
+    "message": "请填写有效的地址，例如 *.github.com"
+  },
+  "ruleDuplicate": {
+    "message": "该地址已存在"
+  },
+  "ruleDeleted": {
+    "message": "已删除地址"
+  },
+  "rulesCleared": {
+    "message": "已清空该区域"
+  },
+  "rulePinned": {
+    "message": "已固定，不会被自动迁移"
+  },
+  "ruleUnpinned": {
+    "message": "已取消固定"
+  },
+  "selectProfileHint": {
+    "message": "请选择或新建一个代理配置。"
+  },
+  "editorTitle": {
+    "message": "编辑配置"
+  },
+  "setActiveButton": {
+    "message": "设为当前"
+  },
+  "activeButton": {
+    "message": "当前使用中"
+  },
+  "deleteProfileButton": {
+    "message": "删除"
+  },
+  "subtitleActive": {
+    "message": "此配置已设为当前，保存后用于代理模式与自动模式。"
+  },
+  "subtitleInactive": {
+    "message": "保存后可在弹窗中切换使用此配置。"
+  },
+  "fieldName": {
+    "message": "配置名称"
+  },
+  "fieldScheme": {
+    "message": "代理协议"
+  },
+  "fieldHost": {
+    "message": "服务器地址"
+  },
+  "fieldPort": {
+    "message": "端口"
+  },
+  "fieldUsername": {
+    "message": "用户名"
+  },
+  "fieldPassword": {
+    "message": "密码"
+  },
+  "fieldBypass": {
+    "message": "不使用代理的地址"
+  },
+  "bypassHelp": {
+    "message": "每行一条，支持 localhost、127.0.0.1、*.local 等 Chrome 绕过规则；留空表示全部走代理。"
+  },
+  "optional": {
+    "message": "可选"
+  },
+  "showPassword": {
+    "message": "显示"
+  },
+  "hidePassword": {
+    "message": "隐藏"
+  },
+  "schemeHttpHelp": {
+    "message": "最常用的代理协议，支持 HTTPS 站点。"
+  },
+  "schemeHttpsHelp": {
+    "message": "通过 TLS 加密连接代理服务器。"
+  },
+  "schemeSocks4Help": {
+    "message": "仅支持 IPv4 与 TCP。"
+  },
+  "schemeSocks5Help": {
+    "message": "支持 TCP，并由代理解析目标域名。"
+  },
+  "newProfileName": {
+    "message": "新代理 {NUMBER}"
+  },
+  "unnamedProfile": {
+    "message": "未命名代理"
+  },
+  "deleteProfileConfirm": {
+    "message": "确定删除代理配置「{NAME}」吗？"
+  },
+  "keepOneProfile": {
+    "message": "至少需要保留一个代理配置"
+  },
+  "maxProfiles": {
+    "message": "最多只能创建 {MAX} 个代理配置"
+  },
+  "profileInvalid": {
+    "message": "请先修正配置「{NAME}」"
+  },
+  "moveToProxyTitle": {
+    "message": "点击移入代理地址区"
+  },
+  "moveToDirectTitle": {
+    "message": "点击移入直连地址区"
+  },
+  "ruleMovedProxy": {
+    "message": "已移入代理地址区"
+  },
+  "ruleMovedDirect": {
+    "message": "已移入直连地址区"
+  },
+  "profileDeleted": {
+    "message": "已删除配置，保存后生效"
+  },
+  "activeProfileSet": {
+    "message": "已将「{NAME}」设为当前配置，保存后生效"
+  },
+  "readStateFailed": {
+    "message": "读取状态失败"
+  },
+  "backgroundUnavailable": {
+    "message": "无法连接扩展后台，请重新加载扩展"
+  },
+  "backgroundNoResponse": {
+    "message": "扩展后台没有响应"
+  },
+  "actionFailed": {
+    "message": "操作失败"
+  },
+  "errInvalidMode": {
+    "message": "无效的模式"
+  },
+  "errProfileMissing": {
+    "message": "代理配置不存在"
+  },
+  "errNoProfile": {
+    "message": "未找到可用的代理配置"
+  },
+  "errPatternInvalid": {
+    "message": "地址格式无效，请填写 *.example.com 或 example.com"
+  },
+  "errRuleExists": {
+    "message": "地址「{PATTERN}」已存在"
+  },
+  "errRuleLimit": {
+    "message": "最多只能记录 {MAX} 条地址规则"
+  },
+  "errRuleMissing": {
+    "message": "规则不存在"
+  },
+  "errRouteInvalid": {
+    "message": "通道无效"
+  },
+  "errUnknownAction": {
+    "message": "未知操作"
+  }
+}

@@ -18,10 +18,10 @@
         </span>
         <div class="brand-copy">
           <h1>Auto Switch</h1>
-          <p>智能代理切换</p>
+          <p id="brand-sub">smart proxy</p>
         </div>
       </div>
-      <button id="open-options" class="icon-button" type="button" title="打开完整设置" aria-label="打开完整设置">
+      <button id="open-options" class="icon-button" type="button" data-i18n-title="optionsTitle" data-i18n-aria="optionsTitle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.65a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.45.55.9 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97Z"></path>
@@ -30,7 +30,7 @@
     </header>
 
     <main class="content">
-      <section class="mode-grid" aria-label="代理模式">
+      <section class="mode-grid" aria-label="mode">
         <button class="mode-card mode-direct" type="button" data-mode="direct" aria-pressed="false">
           <span class="mode-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -39,8 +39,8 @@
             </svg>
           </span>
           <span class="mode-text">
-            <span class="mode-name">直连</span>
-            <span class="mode-desc">不经过代理</span>
+            <span class="mode-name" data-i18n="modeDirect">直连</span>
+            <span class="mode-desc" data-i18n="modeDirectDesc">不经过代理</span>
           </span>
           <span class="mode-check" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"></path></svg>
@@ -56,8 +56,8 @@
             </svg>
           </span>
           <span class="mode-text">
-            <span class="mode-name">代理</span>
-            <span class="mode-desc">固定使用代理</span>
+            <span class="mode-name" data-i18n="modeProxy">代理</span>
+            <span class="mode-desc" data-i18n="modeProxyDesc">固定使用代理</span>
           </span>
           <span class="mode-check" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"></path></svg>
@@ -67,13 +67,14 @@
         <button class="mode-card mode-auto" type="button" data-mode="auto" aria-pressed="false">
           <span class="mode-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="13" r="7.5"></circle>
-              <path d="M12 9.5V13l2.4 1.5M9.5 2.5h5M12 2.5v3"></path>
+              <path d="M4 6.5h7.5l-2.4-2.4M20 17.5h-7.5l2.4 2.4"></path>
+              <circle cx="17.5" cy="6.5" r="3"></circle>
+              <circle cx="6.5" cy="17.5" r="3"></circle>
             </svg>
           </span>
           <span class="mode-text">
-            <span class="mode-name">自动</span>
-            <span class="mode-desc">请求后延时切换</span>
+            <span class="mode-name" data-i18n="modeAuto">自动</span>
+            <span class="mode-desc" data-i18n="modeAutoDesc">按地址自动分流</span>
           </span>
           <span class="mode-check" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7"></path></svg>
@@ -84,21 +85,21 @@
       <section id="status-card" class="status-card" aria-live="polite">
         <div class="status-loading">
           <span class="spinner" aria-hidden="true"></span>
-          <span>正在读取状态…</span>
+          <span>Loading…</span>
         </div>
       </section>
 
       <section class="profile-card">
         <div class="profile-head">
           <div class="profile-heading">
-            <span class="field-label">代理配置</span>
-            <span id="profile-hint" class="profile-hint">切换至代理或自动模式时使用</span>
+            <span class="field-label" data-i18n="profileLabel">代理配置</span>
+            <span id="profile-hint" class="profile-hint"></span>
           </div>
-          <button id="edit-profiles" class="text-button" type="button">管理</button>
+          <button id="edit-profiles" class="text-button" type="button" data-i18n="manageButton">管理</button>
         </div>
         <div class="select-wrap">
-          <select id="profile-select" aria-label="当前代理配置" disabled>
-            <option>正在加载…</option>
+          <select id="profile-select" aria-label="profile" disabled>
+            <option>Loading…</option>
           </select>
           <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
         </div>
@@ -106,8 +107,8 @@
     </main>
 
     <footer class="footer">
-      <span class="footer-note">配置仅保存在本机浏览器</span>
-      <button id="open-options-footer" class="text-button" type="button">完整设置 →</button>
+      <span class="footer-note" data-i18n="footerNote">配置仅保存在本机浏览器</span>
+      <button id="open-options-footer" class="text-button" type="button" data-i18n="fullSettings">完整设置 →</button>
     </footer>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

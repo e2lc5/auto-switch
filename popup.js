@@ -1,28 +1,18 @@
-import {
-  AUTO_PHASES,
-  MESSAGE_TYPES,
-  MODES,
-  computeRemainingMs,
-  getActiveProfile,
-} from './core.js';
-
-const MODE_LABELS = Object.freeze({
-  [MODES.DIRECT]: '直连',
-  [MODES.PROXY]: '代理',
-  [MODES.AUTO]: '自动',
-});
+import { MESSAGE_TYPES, MODES, ROUTES, getActiveProfile } from './core.js';
+import { applyI18n, t } from './i18n.js';
 
 const STATUS_ICONS = Object.freeze({
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"></path></svg>',
   server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2.2"></rect><rect x="3.5" y="13" width="17" height="7" rx="2.2"></rect><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"></path></svg>',
-  timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"></circle><path d="M12 9.5V13l2.4 1.5M9.5 2.5h5M12 2.5v3"></path></svg>',
-  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5"></path><path d="M5.5 9a7.5 7.5 0 1 1-.3 6.2"></path></svg>',
+  split: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h7.5l-2.4-2.4M20 17.5h-7.5l2.4 2.4"></path><circle cx="17.5" cy="6.5" r="3"></circle><circle cx="6.5" cy="17.5" r="3"></circle></svg>',
+  route: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v6a3 3 0 0 0 3 3h8"></path><path d="m13 11 3 3-3 3"></path></svg>',
 });
 
 const els = {
   statusCard: document.getElementById('status-card'),
   profileSelect: document.getElementById('profile-select'),
   profileHint: document.getElementById('profile-hint'),
+  brandSub: document.getElementById('brand-sub'),
   modeButtons: Array.from(document.querySelectorAll('.mode-card')),
   openOptions: document.getElementById('open-options'),
   openOptionsFooter: document.getElementById('open-options-footer'),
@@ -32,11 +22,8 @@ const els = {
 
 const state = {
   current: null,
-  receivedAt: 0,
-  remainingMsAtReceive: 0,
   busy: false,
   refreshInFlight: false,
-  lastZeroRefreshAt: 0,
   profileSignature: '',
   toastTimer: null,
 };
@@ -60,12 +47,6 @@ function buildCopy(title, description) {
   return copy;
 }
 
-function buildFact(label, value) {
-  const fact = el('div', 'fact');
-  fact.append(el('span', 'fact-label', label), el('span', 'fact-value', value));
-  return fact;
-}
-
 function buildEndpointRow(profile) {
   const row = el('div', 'endpoint-row');
   let host = profile.host || '';
@@ -73,26 +54,18 @@ function buildEndpointRow(profile) {
   row.append(el('span', 'endpoint-chip', `${profile.scheme.toUpperCase()} · ${host}:${profile.port}`));
 
   const bypassCount = Array.isArray(profile.bypassList) ? profile.bypassList.length : 0;
-  row.append(el('span', 'bypass-note', bypassCount ? `绕过 ${bypassCount} 条` : '全部走代理'));
+  row.append(el(
+    'span',
+    'bypass-note',
+    bypassCount ? t('bypassCount').replace('{COUNT}', String(bypassCount)) : t('allProxied'),
+  ));
   return row;
 }
 
-function buildResetButton() {
-  const button = el('button', 'soft-button');
-  button.type = 'button';
-  const icon = el('span');
-  icon.innerHTML = STATUS_ICONS.reset;
-  button.append(icon, document.createTextNode('重新计时'));
-  button.addEventListener('click', () => {
-    performAction(() => send({ type: MESSAGE_TYPES.RESET_AUTO }), '已重新计时');
-  });
-  return button;
-}
-
-function formatRemaining(seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0.0';
-  if (seconds >= 99.95) return String(Math.ceil(seconds));
-  return seconds.toFixed(1);
+function buildStat(label, value) {
+  const stat = el('div', 'stat');
+  stat.append(el('span', 'stat-label', label), el('span', 'stat-value', value));
+  return stat;
 }
 
 function showToast(message) {
@@ -109,10 +82,10 @@ async function send(message) {
   try {
     response = await chrome.runtime.sendMessage(message);
   } catch {
-    throw new Error('无法连接扩展后台，请重新加载扩展');
+    throw new Error(t('backgroundUnavailable'));
   }
-  if (!response) throw new Error('扩展后台没有响应');
-  if (!response.ok) throw new Error(response.error || '操作失败');
+  if (!response) throw new Error(t('backgroundNoResponse'));
+  if (!response.ok) throw new Error(response.error || t('actionFailed'));
   return response.state;
 }
 
@@ -150,124 +123,83 @@ function renderProfileSelect() {
   els.profileSelect.value = config.activeProfileId;
 
   if (config.mode === MODES.DIRECT) {
-    els.profileHint.textContent = '切换至代理或自动模式时使用';
+    els.profileHint.textContent = t('profileHintDirect');
   } else if (config.mode === MODES.PROXY) {
-    els.profileHint.textContent = '代理模式正在使用此配置';
+    els.profileHint.textContent = t('profileHintProxy');
   } else {
-    els.profileHint.textContent = '自动模式倒计时结束后使用此配置';
+    els.profileHint.textContent = t('profileHintAuto');
   }
 }
 
 function renderStatus() {
-  const { config, auto, now } = state.current;
+  const { config, runtime } = state.current;
   const mode = config.mode;
   const profile = getActiveProfile(config);
   const card = els.statusCard;
 
   card.dataset.mode = mode;
-  if (mode === MODES.AUTO) {
-    card.dataset.phase = auto.phase;
-  } else {
-    delete card.dataset.phase;
-  }
   card.replaceChildren();
 
   const top = el('div', 'status-top');
   const pill = el('span', 'status-pill');
-  pill.append(el('span', 'status-dot'), document.createTextNode('当前状态'));
-  top.append(pill, el('span', 'status-mode', MODE_LABELS[mode]));
+  pill.append(el('span', 'status-dot'), document.createTextNode(t('statusCurrent')));
+  top.append(pill, el('span', 'status-mode', t(`mode${mode.charAt(0).toUpperCase()}${mode.slice(1)}`)));
   card.append(top);
 
   if (mode === MODES.DIRECT) {
     const main = el('div', 'status-main');
-    main.append(iconBubble('globe'), buildCopy('直连模式已启用', '所有流量直接连接，不经过代理服务器。'));
-    const actions = el('div', 'status-actions');
-    actions.append(el('span', 'auto-note', '切换模式后立即生效，无需刷新页面'));
-    card.append(main, actions);
+    main.append(iconBubble('globe'), buildCopy(t('directTitle'), t('directDesc')));
+    card.append(main);
     return;
   }
 
   if (mode === MODES.PROXY) {
     const main = el('div', 'status-main');
-    main.append(iconBubble('server'), buildCopy('代理已启用', profile ? profile.name : '未选择代理配置'));
+    main.append(iconBubble('server'), buildCopy(t('proxyTitle'), profile ? profile.name : t('proxyNoProfile')));
     card.append(main);
     if (profile) card.append(buildEndpointRow(profile));
-    const actions = el('div', 'status-actions');
-    actions.append(el('span', 'auto-note', '代理设置立即生效，无需刷新页面'));
-    card.append(actions);
     return;
   }
 
-  if (auto.phase === AUTO_PHASES.WAITING) {
-    const main = el('div', 'status-main');
-    main.append(iconBubble('timer'), buildCopy('倒计时中', `触发请求：${auto.triggerHost || '未知地址'}`));
-    card.append(main);
-
-    const panel = el('div', 'countdown-panel');
-    const head = el('div', 'countdown-head');
-    head.append(
-      el('span', 'countdown-value', formatRemaining(computeRemainingMs(auto, now) / 1000)),
-      el('span', 'countdown-unit', `秒后切换到「${profile ? profile.name : '代理'}」`),
-    );
-    const progress = el('div', 'progress');
-    progress.append(el('div', 'progress-fill'));
-    panel.append(head, progress);
-    card.append(panel);
-
-    const actions = el('div', 'status-actions');
-    actions.append(el('span', 'auto-note', '倒计时期间保持直连'), buildResetButton());
-    card.append(actions);
-    return;
-  }
-
-  if (auto.phase === AUTO_PHASES.PROXIED) {
-    const main = el('div', 'status-main');
-    main.append(iconBubble('server'), buildCopy('已切换到代理', profile ? profile.name : '未选择代理配置'));
-    card.append(main);
-    if (profile) card.append(buildEndpointRow(profile));
-    const actions = el('div', 'status-actions');
-    actions.append(el('span', 'auto-note', `触发请求：${auto.triggerHost || '未知地址'}`), buildResetButton());
-    card.append(actions);
-    return;
-  }
+  const rules = config.auto?.rules || [];
+  const directCount = rules.filter((rule) => rule.route === ROUTES.DIRECT).length;
+  const proxyCount = rules.length - directCount;
+  const learned = runtime?.learned?.[0];
 
   const main = el('div', 'status-main');
-  main.append(
-    iconBubble('timer'),
-    buildCopy('等待请求', `发起网页请求后开始 ${config.autoDelaySec} 秒倒计时，结束后自动切换到代理。`),
-  );
+  main.append(iconBubble('split'), buildCopy(t('autoTitle'), t('autoDesc')));
   card.append(main);
 
-  const facts = el('div', 'auto-facts');
-  facts.append(
-    buildFact('等待时间', `${config.autoDelaySec} 秒`),
-    buildFact('目标代理', profile ? profile.name : '未配置'),
+  const stats = el('div', 'auto-stats');
+  stats.append(
+    buildStat(t('autoStatDirect'), `${directCount}`),
+    buildStat(t('autoStatProxy'), `${proxyCount}`),
   );
-  card.append(facts);
-}
+  card.append(stats);
 
-function updateCountdown() {
-  const current = state.current;
-  if (!current) return;
-  const { config, auto } = current;
-  if (config.mode !== MODES.AUTO || auto.phase !== AUTO_PHASES.WAITING) return;
+  const learnRow = el('div', 'learn-row');
+  const learnIcon = iconBubble('route');
+  learnIcon.classList.add('learn-icon');
+  learnRow.append(learnIcon);
+  learnRow.append(el(
+    'span',
+    learned ? 'learn-text learned' : 'learn-text',
+    learned
+      ? t('autoLastLearned').replace('{PATTERN}', learned.pattern)
+      : t('autoNoLearned'),
+  ));
+  card.append(learnRow);
 
-  const elapsed = performance.now() - state.receivedAt;
-  const remainingMs = Math.max(0, state.remainingMsAtReceive - elapsed);
-  const valueEl = els.statusCard.querySelector('.countdown-value');
-  const fillEl = els.statusCard.querySelector('.progress-fill');
-
-  if (valueEl) valueEl.textContent = formatRemaining(remainingMs / 1000);
-  if (fillEl) {
-    const total = Math.max(1, auto.deadline - auto.triggerAt);
-    const ratio = Math.max(0, Math.min(1, remainingMs / total));
-    fillEl.style.transform = `scaleX(${ratio})`;
-  }
-
-  if (remainingMs <= 0 && !state.refreshInFlight && performance.now() - state.lastZeroRefreshAt > 500) {
-    state.lastZeroRefreshAt = performance.now();
-    refresh({ silent: true });
-  }
+  const actions = el('div', 'status-actions');
+  actions.append(
+    el('span', 'auto-note', t('autoTimeoutNote').replace('{SEC}', String(config.auto?.timeoutSec ?? 10))),
+  );
+  const manage = el('button', 'soft-button');
+  manage.type = 'button';
+  manage.textContent = t('autoManage');
+  manage.addEventListener('click', () => openOptions('auto'));
+  actions.append(manage);
+  card.append(actions);
 }
 
 function render() {
@@ -276,14 +208,11 @@ function render() {
   renderProfileSelect();
   renderStatus();
   syncBusy();
-  updateCountdown();
 }
 
 function applyState(nextState) {
   if (!nextState) return;
   state.current = nextState;
-  state.receivedAt = performance.now();
-  state.remainingMsAtReceive = computeRemainingMs(nextState.auto, nextState.now);
   render();
 }
 
@@ -291,8 +220,7 @@ async function refresh(options = {}) {
   if (state.refreshInFlight) return;
   state.refreshInFlight = true;
   try {
-    const nextState = await send({ type: MESSAGE_TYPES.GET_STATE });
-    applyState(nextState);
+    applyState(await send({ type: MESSAGE_TYPES.GET_STATE }));
   } catch (error) {
     if (!options.silent) showToast(error.message);
   } finally {
@@ -305,11 +233,10 @@ async function performAction(action, successMessage) {
   state.busy = true;
   syncBusy();
   try {
-    const nextState = await action();
-    applyState(nextState);
+    applyState(await action());
     if (successMessage) showToast(successMessage);
   } catch (error) {
-    showToast(error?.message || '操作失败');
+    showToast(error?.message || t('actionFailed'));
     render();
   } finally {
     state.busy = false;
@@ -331,28 +258,32 @@ els.profileSelect.addEventListener('change', () => {
   performAction(() => send({ type: MESSAGE_TYPES.SET_ACTIVE_PROFILE, profileId }));
 });
 
-function openOptions() {
-  chrome.runtime.openOptionsPage();
+function openOptions(section) {
+  const url = chrome.runtime.getURL(`options.html${section ? `#${section}` : ''}`);
+  if (chrome.tabs?.create) {
+    chrome.tabs.create({ url }).catch(() => chrome.runtime.openOptionsPage());
+  } else {
+    chrome.runtime.openOptionsPage();
+  }
 }
 
-els.openOptions.addEventListener('click', openOptions);
-els.openOptionsFooter.addEventListener('click', openOptions);
-els.editProfiles.addEventListener('click', openOptions);
+els.openOptions.addEventListener('click', () => openOptions(''));
+els.openOptionsFooter.addEventListener('click', () => openOptions(''));
+els.editProfiles.addEventListener('click', () => openOptions('profiles'));
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refresh({ silent: true });
 });
 
-window.addEventListener('focus', () => {
-  refresh({ silent: true });
-});
+window.addEventListener('focus', () => refresh({ silent: true }));
 
-setInterval(updateCountdown, 100);
 setInterval(() => {
   const current = state.current;
   if (!current || state.refreshInFlight || state.busy) return;
   if (current.config.mode !== MODES.AUTO) return;
-  if (current.auto.phase === AUTO_PHASES.PROXIED) return;
   refresh({ silent: true });
-}, 500);
+}, 1000);
+
+applyI18n();
+els.brandSub.textContent = t('brandSub');
 refresh();

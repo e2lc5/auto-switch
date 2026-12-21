@@ -3,51 +3,50 @@ import {
   LIMITS,
   MESSAGE_TYPES,
   MODES,
+  ROUTES,
   createDefaultConfig,
   createDefaultProfile,
   createId,
   normalizeBypassList,
+  normalizePattern,
   sanitizeSettingsDraft,
   validateSettingsDraft,
 } from './core.js';
+import { applyI18n, t } from './i18n.js';
 
-const MODE_LABELS = Object.freeze({
-  [MODES.DIRECT]: '直连',
-  [MODES.PROXY]: '代理',
-  [MODES.AUTO]: '自动',
-});
-
-const SCHEME_HELP = Object.freeze({
-  http: '最常用的代理协议，支持 HTTPS 站点。',
-  https: '通过 TLS 加密连接代理服务器。',
-  socks4: '仅支持 IPv4 与 TCP。',
-  socks5: '支持 TCP，并由代理解析目标域名。',
+const SCHEME_HELP_KEYS = Object.freeze({
+  http: 'schemeHttpHelp',
+  https: 'schemeHttpsHelp',
+  socks4: 'schemeSocks4Help',
+  socks5: 'schemeSocks5Help',
 });
 
 const SERVER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2.2"></rect><rect x="3.5" y="13" width="17" height="7" rx="2.2"></rect><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"></path></svg>';
+const PIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v4"></path><path d="M9.6 3.5h4.8l-.6 4.3 2.8 3.1a1 1 0 0 1-.7 1.7H8.1a1 1 0 0 1-.7-1.7l2.8-3.1-.6-4.3Z"></path></svg>';
+const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M9.5 4.5h5"></path><path d="M6.5 7l.8 12.2a1.8 1.8 0 0 0 1.8 1.7h5.8a1.8 1.8 0 0 0 1.8-1.7L17.5 7"></path><path d="M10.5 11v6M13.5 11v6"></path></svg>';
 
 const EDITOR_TEMPLATE = `
   <div class="editor-head">
     <div class="editor-title-wrap">
       <div class="editor-title-row">
-        <h3>编辑配置</h3>
-        <span class="badge badge-current" data-role="active-badge" hidden>当前</span>
+        <h3>${t('editorTitle')}</h3>
+        <span class="badge badge-current" data-role="active-badge" hidden>${t('activeButton')}</span>
       </div>
       <p class="editor-subtitle" data-role="subtitle"></p>
     </div>
     <div class="editor-head-actions">
-      <button class="chip-button" type="button" data-action="set-active">设为当前</button>
-      <button class="danger-ghost-button compact" type="button" data-action="delete">删除</button>
+      <button class="chip-button" type="button" data-action="set-active"></button>
+      <button class="danger-ghost-button compact" type="button" data-action="delete">${t('deleteProfileButton')}</button>
     </div>
   </div>
   <div class="form-grid">
     <div class="form-field full">
-      <label for="profile-name">配置名称</label>
-      <input id="profile-name" data-field="name" type="text" maxlength="${LIMITS.MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false" placeholder="例如：公司代理">
+      <label for="profile-name">${t('fieldName')}</label>
+      <input id="profile-name" data-field="name" type="text" maxlength="${LIMITS.MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false" placeholder="Proxy">
       <p class="field-error" data-error-for="name"></p>
     </div>
     <div class="form-field scheme">
-      <label for="profile-scheme">代理协议</label>
+      <label for="profile-scheme">${t('fieldScheme')}</label>
       <select id="profile-scheme" data-field="scheme">
         <option value="http">HTTP</option>
         <option value="https">HTTPS</option>
@@ -58,32 +57,32 @@ const EDITOR_TEMPLATE = `
       <p class="field-error" data-error-for="scheme"></p>
     </div>
     <div class="form-field host">
-      <label for="profile-host">服务器地址</label>
-      <input id="profile-host" data-field="host" type="text" maxlength="${LIMITS.MAX_HOST_LENGTH}" autocomplete="off" spellcheck="false" placeholder="127.0.0.1 或 proxy.example.com">
+      <label for="profile-host">${t('fieldHost')}</label>
+      <input id="profile-host" data-field="host" type="text" maxlength="${LIMITS.MAX_HOST_LENGTH}" autocomplete="off" spellcheck="false" placeholder="127.0.0.1">
       <p class="field-error" data-error-for="host"></p>
     </div>
     <div class="form-field port">
-      <label for="profile-port">端口</label>
+      <label for="profile-port">${t('fieldPort')}</label>
       <input id="profile-port" data-field="port" type="number" min="${LIMITS.MIN_PORT}" max="${LIMITS.MAX_PORT}" step="1" inputmode="numeric" placeholder="7890">
       <p class="field-error" data-error-for="port"></p>
     </div>
     <div class="form-field username">
-      <label for="profile-username">用户名 <span class="optional">可选</span></label>
-      <input id="profile-username" data-field="username" type="text" maxlength="${LIMITS.MAX_CREDENTIAL_LENGTH}" autocomplete="off" spellcheck="false" placeholder="代理认证用户名">
+      <label for="profile-username">${t('fieldUsername')} <span class="optional">${t('optional')}</span></label>
+      <input id="profile-username" data-field="username" type="text" maxlength="${LIMITS.MAX_CREDENTIAL_LENGTH}" autocomplete="off" spellcheck="false">
       <p class="field-error" data-error-for="username"></p>
     </div>
     <div class="form-field password">
-      <label for="profile-password">密码 <span class="optional">可选</span></label>
+      <label for="profile-password">${t('fieldPassword')} <span class="optional">${t('optional')}</span></label>
       <div class="password-wrap">
-        <input id="profile-password" data-field="password" type="password" maxlength="${LIMITS.MAX_CREDENTIAL_LENGTH}" autocomplete="new-password" placeholder="代理认证密码">
-        <button class="reveal-button" type="button" data-action="toggle-password">显示</button>
+        <input id="profile-password" data-field="password" type="password" maxlength="${LIMITS.MAX_CREDENTIAL_LENGTH}" autocomplete="new-password">
+        <button class="reveal-button" type="button" data-action="toggle-password">${t('showPassword')}</button>
       </div>
       <p class="field-error" data-error-for="password"></p>
     </div>
     <div class="form-field full">
-      <label for="profile-bypass">不使用代理的地址</label>
-      <textarea id="profile-bypass" data-field="bypassList" rows="4" spellcheck="false" placeholder="每行一条，例如：&#10;localhost&#10;127.0.0.1&#10;*.local"></textarea>
-      <p class="field-help">每行一条，支持 localhost、127.0.0.1、*.local 等 Chrome 绕过规则；留空表示全部走代理。</p>
+      <label for="profile-bypass">${t('fieldBypass')}</label>
+      <textarea id="profile-bypass" data-field="bypassList" rows="4" spellcheck="false" placeholder="localhost"></textarea>
+      <p class="field-help">${t('bypassHelp')}</p>
       <p class="field-error" data-error-for="bypassList"></p>
     </div>
   </div>
@@ -95,9 +94,9 @@ const els = {
   profileCount: document.getElementById('profile-count'),
   editorPanel: document.getElementById('editor-panel'),
   addProfile: document.getElementById('add-profile'),
-  autoDelay: document.getElementById('auto-delay'),
-  delayError: document.getElementById('delay-error'),
-  delayPresets: document.getElementById('delay-presets'),
+  defaultRoute: document.getElementById('default-route'),
+  autoTimeout: document.getElementById('auto-timeout'),
+  timeoutError: document.getElementById('timeout-error'),
   exportConfig: document.getElementById('export-config'),
   importConfig: document.getElementById('import-config'),
   importFile: document.getElementById('import-file'),
@@ -111,13 +110,31 @@ const els = {
 };
 
 const navItems = Array.from(document.querySelectorAll('.nav-item'));
-const presetButtons = Array.from(els.delayPresets.querySelectorAll('.preset'));
+const routeButtons = Array.from(els.defaultRoute.querySelectorAll('button'));
+
+const panels = {};
+for (const root of document.querySelectorAll('.rule-panel')) {
+  const route = root.dataset.route;
+  panels[route] = {
+    route,
+    root,
+    list: root.querySelector('[data-role="list"]'),
+    count: root.querySelector('[data-role="count"]'),
+    search: root.querySelector('[data-role="search"]'),
+    input: root.querySelector('[data-role="input"]'),
+    error: root.querySelector('[data-role="error"]'),
+    add: root.querySelector('[data-action="add"]'),
+    clear: root.querySelector('[data-action="clear"]'),
+    query: '',
+    message: '',
+  };
+}
 
 let persistedMode = MODES.DIRECT;
 let persisted = null;
 let draft = null;
 let selectedId = null;
-let validationErrors = { fieldErrors: {}, delayError: null };
+let validationErrors = null;
 let editorEls = null;
 let busy = false;
 let toastTimer = null;
@@ -136,7 +153,11 @@ function cloneSettings(config) {
       bypassList: [...(profile.bypassList || [])],
     })),
     activeProfileId: config.activeProfileId,
-    autoDelaySec: config.autoDelaySec,
+    auto: {
+      defaultRoute: config.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT,
+      timeoutSec: config.auto?.timeoutSec ?? LIMITS.DEFAULT_TIMEOUT_SEC,
+      rules: (config.auto?.rules || []).map((rule) => ({ ...rule })),
+    },
   };
 }
 
@@ -150,7 +171,17 @@ function numberKey(value) {
 function serializeSettings(settings) {
   return JSON.stringify({
     activeProfileId: settings.activeProfileId,
-    autoDelaySec: numberKey(settings.autoDelaySec),
+    auto: {
+      defaultRoute: settings.auto?.defaultRoute,
+      timeoutSec: numberKey(settings.auto?.timeoutSec),
+      rules: (settings.auto?.rules || []).map((rule) => ({
+        id: rule.id,
+        pattern: rule.pattern,
+        route: rule.route,
+        locked: Boolean(rule.locked),
+        auto: Boolean(rule.auto),
+      })),
+    },
     profiles: settings.profiles.map((profile) => ({
       id: profile.id,
       name: String(profile.name ?? '').trim(),
@@ -183,10 +214,15 @@ async function fetchState() {
   try {
     response = await chrome.runtime.sendMessage({ type: MESSAGE_TYPES.GET_STATE });
   } catch {
-    throw new Error('无法连接扩展后台，请重新加载扩展');
+    throw new Error(t('backgroundUnavailable'));
   }
-  if (!response?.ok) throw new Error(response?.error || '读取状态失败');
+  if (!response?.ok) throw new Error(response?.error || t('readStateFailed'));
   return response.state;
+}
+
+function modeLabel(mode) {
+  const key = mode === MODES.PROXY ? 'modeProxy' : mode === MODES.AUTO ? 'modeAuto' : 'modeDirect';
+  return t(key);
 }
 
 function getSelectedProfile() {
@@ -196,7 +232,7 @@ function getSelectedProfile() {
 
 function renderModePill() {
   els.modePill.dataset.mode = persistedMode;
-  els.modePill.textContent = `当前模式：${MODE_LABELS[persistedMode] || '未知'}`;
+  els.modePill.textContent = t('modePill').replace('{MODE}', modeLabel(persistedMode));
 }
 
 function updateDirtyUi() {
@@ -206,7 +242,7 @@ function updateDirtyUi() {
   els.saveBar.classList.toggle('dirty', dirty);
   els.saveDot.classList.toggle('dirty', dirty);
   if (!busy) {
-    els.saveStatusText.textContent = dirty ? '有未保存的更改' : '所有更改已保存';
+    els.saveStatusText.textContent = dirty ? t('unsavedChanges') : t('savedAll');
   }
 }
 
@@ -222,7 +258,7 @@ function setBusy(value) {
 function formatHostPort(host, port) {
   const rawHost = String(host ?? '').trim();
   const rawPort = String(port ?? '').trim();
-  if (!rawHost) return rawPort ? `:${rawPort}` : '未填写地址';
+  if (!rawHost) return rawPort ? `:${rawPort}` : '—';
   let displayHost = rawHost;
   if (displayHost.includes(':') && !displayHost.startsWith('[')) {
     displayHost = `[${displayHost}]`;
@@ -234,7 +270,6 @@ function renderProfileList() {
   if (!draft) return;
   const list = els.profileList;
   const previousScrollTop = list.scrollTop;
-  const previousScrollLeft = list.scrollLeft;
   list.replaceChildren();
 
   for (const profile of draft.profiles) {
@@ -251,7 +286,7 @@ function renderProfileList() {
 
     const main = el('span', 'profile-item-main');
     main.append(
-      el('span', 'profile-item-name', String(profile.name ?? '').trim() || '未命名代理'),
+      el('span', 'profile-item-name', String(profile.name ?? '').trim() || t('unnamedProfile')),
       el(
         'span',
         'profile-item-endpoint',
@@ -261,25 +296,24 @@ function renderProfileList() {
 
     item.append(icon, main);
     if (profile.id === draft.activeProfileId) {
-      item.append(el('span', 'badge badge-current', '当前'));
+      item.append(el('span', 'badge badge-current', t('activeButton')));
     }
     item.addEventListener('click', () => selectProfile(profile.id));
     list.append(item);
   }
 
   list.scrollTop = previousScrollTop;
-  list.scrollLeft = previousScrollLeft;
-  els.profileCount.textContent = `共 ${draft.profiles.length} 个配置`;
+  els.profileCount.textContent = t('profileCount').replace('{COUNT}', String(draft.profiles.length));
 }
 
-function renderDelayError() {
-  const message = validationErrors.delayError || '';
-  els.delayError.textContent = message;
-  els.autoDelay.classList.toggle('invalid', Boolean(message));
+function renderTimeoutError() {
+  const message = validationErrors?.autoErrors?.fieldErrors?.timeoutSec || '';
+  els.timeoutError.textContent = message;
+  els.autoTimeout.classList.toggle('invalid', Boolean(message));
   if (message) {
-    els.autoDelay.setAttribute('aria-invalid', 'true');
+    els.autoTimeout.setAttribute('aria-invalid', 'true');
   } else {
-    els.autoDelay.removeAttribute('aria-invalid');
+    els.autoTimeout.removeAttribute('aria-invalid');
   }
 }
 
@@ -294,7 +328,7 @@ function renderFieldErrors() {
     node.removeAttribute('aria-invalid');
   });
 
-  const errors = validationErrors.fieldErrors?.[selectedId] || {};
+  const errors = validationErrors?.fieldErrors?.[selectedId] || {};
   for (const [field, message] of Object.entries(errors)) {
     const errorNode = editor.querySelector(`[data-error-for="${field}"]`);
     if (errorNode) errorNode.textContent = message;
@@ -307,7 +341,7 @@ function renderFieldErrors() {
 }
 
 function clearFieldError(profileId, field) {
-  const errors = validationErrors.fieldErrors?.[profileId];
+  const errors = validationErrors?.fieldErrors?.[profileId];
   if (errors) delete errors[field];
 
   if (selectedId !== profileId || !editorEls) return;
@@ -320,23 +354,87 @@ function clearFieldError(profileId, field) {
   }
 }
 
-function clearDelayError() {
-  validationErrors.delayError = null;
-  renderDelayError();
+function renderDefaultRoute() {
+  const route = draft?.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+  for (const button of routeButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.route === route));
+  }
 }
 
-function updatePresetState() {
-  const current = String(els.autoDelay.value ?? '').trim();
-  for (const button of presetButtons) {
-    button.classList.toggle('active', button.dataset.seconds === current);
+function buildRuleRow(rule, route) {
+  const row = el('div', 'rule-row');
+
+  const pattern = el('button', 'rule-pattern', rule.pattern);
+  pattern.type = 'button';
+  pattern.title = t(route === ROUTES.DIRECT ? 'moveToProxyTitle' : 'moveToDirectTitle');
+  pattern.addEventListener('click', () => moveRule(rule));
+  row.append(pattern);
+
+  if (rule.auto) row.append(el('span', 'rule-tag', t('tagAuto')));
+
+  const actions = el('div', 'rule-actions');
+
+  const pin = el('button', `rule-icon${rule.locked ? ' pinned' : ''}`);
+  pin.type = 'button';
+  pin.innerHTML = PIN_ICON;
+  pin.title = t(rule.locked ? 'pinLockedTitle' : 'pinUnlockedTitle');
+  pin.setAttribute('aria-pressed', String(Boolean(rule.locked)));
+  pin.addEventListener('click', () => togglePin(rule));
+  actions.append(pin);
+
+  const remove = el('button', 'rule-icon danger');
+  remove.type = 'button';
+  remove.innerHTML = TRASH_ICON;
+  remove.title = t('deleteRuleTitle');
+  remove.addEventListener('click', () => deleteRule(rule));
+  actions.append(remove);
+
+  row.append(actions);
+  return row;
+}
+
+function renderRulePanels() {
+  if (!draft) return;
+  const rules = draft.auto.rules;
+  const ruleErrors = validationErrors?.autoErrors?.ruleErrors || {};
+
+  for (const panel of Object.values(panels)) {
+    const route = panel.route;
+    const all = rules.filter((rule) => rule.route === route);
+    const query = panel.query.trim().toLowerCase();
+    const visible = query ? all.filter((rule) => rule.pattern.includes(query)) : all;
+
+    panel.count.textContent = t('ruleCount').replace('{COUNT}', String(all.length));
+    panel.list.replaceChildren();
+
+    if (!visible.length) {
+      const emptyKey = all.length ? 'emptySearch' : route === ROUTES.DIRECT ? 'emptyDirect' : 'emptyProxy';
+      panel.list.append(el('div', 'rule-empty', t(emptyKey)));
+    } else {
+      for (const rule of visible) {
+        panel.list.append(buildRuleRow(rule, route));
+      }
+    }
+
+    let message = '';
+    for (const [index, text] of Object.entries(ruleErrors)) {
+      const rule = rules[Number(index)];
+      if (rule && rule.route === route) {
+        message = text;
+        break;
+      }
+    }
+    if (panel.message) message = panel.message;
+    panel.error.textContent = message;
   }
 }
 
 function renderAutoSettings() {
   if (!draft) return;
-  els.autoDelay.value = draft.autoDelaySec ?? '';
-  updatePresetState();
-  renderDelayError();
+  els.autoTimeout.value = draft.auto?.timeoutSec ?? '';
+  renderDefaultRoute();
+  renderTimeoutError();
+  renderRulePanels();
 }
 
 function renderEditor() {
@@ -344,7 +442,7 @@ function renderEditor() {
   const selected = getSelectedProfile();
   if (!selected) {
     editorEls = null;
-    els.editorPanel.replaceChildren(el('div', 'empty-state', '请选择或新建一个代理配置。'));
+    els.editorPanel.replaceChildren(el('div', 'empty-state', t('selectProfileHint')));
     return;
   }
 
@@ -376,21 +474,19 @@ function renderEditor() {
   editorEls.username.value = selected.username ?? '';
   editorEls.password.value = selected.password ?? '';
   editorEls.bypass.value = Array.isArray(selected.bypassList) ? selected.bypassList.join('\n') : '';
-  editorEls.schemeHelp.textContent = SCHEME_HELP[selected.scheme] || '';
+  editorEls.schemeHelp.textContent = t(SCHEME_HELP_KEYS[selected.scheme] || 'schemeHttpHelp');
   editorEls.activeBadge.hidden = !isActive;
   editorEls.setActive.disabled = isActive;
-  editorEls.setActive.textContent = isActive ? '当前使用中' : '设为当前';
+  editorEls.setActive.textContent = isActive ? t('activeButton') : t('setActiveButton');
   editorEls.deleteButton.disabled = draft.profiles.length <= 1;
-  editorEls.subtitle.textContent = isActive
-    ? '此配置已设为当前，保存后用于代理模式与自动模式。'
-    : '保存后可在弹窗中切换使用此配置。';
+  editorEls.subtitle.textContent = isActive ? t('subtitleActive') : t('subtitleInactive');
 
   editorEls.name.addEventListener('input', () => {
     updateSelectedField('name', editorEls.name.value, true);
   });
   editorEls.scheme.addEventListener('change', () => {
     updateSelectedField('scheme', editorEls.scheme.value, true);
-    editorEls.schemeHelp.textContent = SCHEME_HELP[editorEls.scheme.value] || '';
+    editorEls.schemeHelp.textContent = t(SCHEME_HELP_KEYS[editorEls.scheme.value] || 'schemeHttpHelp');
   });
   editorEls.host.addEventListener('input', () => {
     updateSelectedField('host', editorEls.host.value, true);
@@ -417,7 +513,7 @@ function renderEditor() {
   editorEls.togglePassword.addEventListener('click', () => {
     const reveal = editorEls.password.type === 'password';
     editorEls.password.type = reveal ? 'text' : 'password';
-    editorEls.togglePassword.textContent = reveal ? '隐藏' : '显示';
+    editorEls.togglePassword.textContent = reveal ? t('hidePassword') : t('showPassword');
   });
 
   renderFieldErrors();
@@ -446,19 +542,19 @@ function setActiveProfileInDraft() {
   renderProfileList();
   renderEditor();
   updateDirtyUi();
-  showToast(`已将「${selected.name?.trim() || '未命名代理'}」设为当前配置，保存后生效`);
+  showToast(t('activeProfileSet').replace('{NAME}', selected.name?.trim() || t('unnamedProfile')));
 }
 
 function deleteSelectedProfile() {
   const selected = getSelectedProfile();
   if (!selected || busy) return;
   if (draft.profiles.length <= 1) {
-    showToast('至少需要保留一个代理配置');
+    showToast(t('keepOneProfile'));
     return;
   }
 
-  const label = selected.name?.trim() || '未命名代理';
-  if (!window.confirm(`确定删除代理配置「${label}」吗？`)) return;
+  const label = selected.name?.trim() || t('unnamedProfile');
+  if (!window.confirm(t('deleteProfileConfirm').replace('{NAME}', label))) return;
 
   const index = draft.profiles.findIndex((profile) => profile.id === selected.id);
   draft.profiles.splice(index, 1);
@@ -466,34 +562,29 @@ function deleteSelectedProfile() {
     draft.activeProfileId = draft.profiles[0].id;
   }
   selectedId = draft.profiles[Math.min(index, draft.profiles.length - 1)].id;
-  validationErrors = { fieldErrors: {}, delayError: validationErrors.delayError };
+  validationErrors = { fieldErrors: {}, autoErrors: { errors: [], fieldErrors: {}, ruleErrors: {} } };
   renderAll();
-  showToast('已删除配置，保存后生效');
+  showToast(t('profileDeleted'));
 }
 
 function addProfile() {
   if (!draft || busy) return;
   if (draft.profiles.length >= LIMITS.MAX_PROFILES) {
-    showToast(`最多只能创建 ${LIMITS.MAX_PROFILES} 个代理配置`);
+    showToast(t('maxProfiles').replace('{MAX}', String(LIMITS.MAX_PROFILES)));
     return;
   }
 
   const existingNames = new Set(draft.profiles.map((profile) => String(profile.name ?? '').trim()));
   let number = draft.profiles.length + 1;
-  let name = `新代理 ${number}`;
+  let name = t('newProfileName').replace('{NUMBER}', String(number));
   while (existingNames.has(name)) {
     number += 1;
-    name = `新代理 ${number}`;
+    name = t('newProfileName').replace('{NUMBER}', String(number));
   }
 
-  const profile = createDefaultProfile({
-    id: createId(),
-    name,
-    bypassList: [...DEFAULT_BYPASS_LIST],
-  });
+  const profile = createDefaultProfile({ id: createId(), name, bypassList: [...DEFAULT_BYPASS_LIST] });
   draft.profiles.push(profile);
   selectedId = profile.id;
-  validationErrors = { fieldErrors: {}, delayError: validationErrors.delayError };
   renderAll();
 
   requestAnimationFrame(() => {
@@ -504,6 +595,82 @@ function addProfile() {
       editorEls.name.select();
     }
   });
+}
+
+function moveRule(rule) {
+  rule.route = rule.route === ROUTES.PROXY ? ROUTES.DIRECT : ROUTES.PROXY;
+  rule.locked = true;
+  rule.auto = false;
+  renderRulePanels();
+  updateDirtyUi();
+  showToast(rule.route === ROUTES.PROXY ? t('ruleMovedProxy') : t('ruleMovedDirect'));
+}
+
+function togglePin(rule) {
+  rule.locked = !rule.locked;
+  if (rule.locked) rule.auto = false;
+  renderRulePanels();
+  updateDirtyUi();
+  showToast(t(rule.locked ? 'rulePinned' : 'ruleUnpinned'));
+}
+
+function deleteRule(rule) {
+  if (!draft) return;
+  const index = draft.auto.rules.indexOf(rule);
+  if (index < 0) return;
+  draft.auto.rules.splice(index, 1);
+  renderRulePanels();
+  updateDirtyUi();
+  showToast(t('ruleDeleted'));
+}
+
+function addRule(route) {
+  const panel = panels[route];
+  if (!draft || !panel) return;
+  const raw = panel.input.value;
+  const pattern = normalizePattern(raw);
+  panel.message = '';
+
+  if (!pattern) {
+    panel.message = t('ruleInvalid');
+    renderRulePanels();
+    panel.input.focus();
+    return;
+  }
+  if (draft.auto.rules.some((rule) => rule.pattern === pattern)) {
+    panel.message = t('ruleDuplicate');
+    renderRulePanels();
+    panel.input.focus();
+    return;
+  }
+  if (draft.auto.rules.length >= LIMITS.MAX_RULES) {
+    showToast(t('errRuleLimit').replace('{MAX}', String(LIMITS.MAX_RULES)));
+    return;
+  }
+
+  draft.auto.rules.push({ id: createId(), pattern, route, locked: false, auto: false });
+  panel.input.value = '';
+  panel.query = '';
+  panel.search.value = '';
+  renderRulePanels();
+  updateDirtyUi();
+  showToast(t('ruleAdded'));
+  panel.input.focus();
+}
+
+function clearRules(route) {
+  if (!draft) return;
+  const panel = panels[route];
+  const rules = draft.auto.rules.filter((rule) => rule.route === route);
+  if (!rules.length) return;
+  const confirmKey = route === ROUTES.DIRECT ? 'clearConfirmDirect' : 'clearConfirmProxy';
+  if (!window.confirm(t(confirmKey))) return;
+
+  draft.auto.rules = draft.auto.rules.filter((rule) => rule.route !== route);
+  panel.message = '';
+  renderRulePanels();
+  updateDirtyUi();
+  showToast(t('rulesCleared'));
 }
 
 function renderAll() {
@@ -520,7 +687,12 @@ function adoptState(state) {
   persisted = cloneSettings(state.config);
   draft = cloneSettings(state.config);
   selectedId = draft.activeProfileId;
-  validationErrors = { fieldErrors: {}, delayError: null };
+  validationErrors = null;
+  for (const panel of Object.values(panels)) {
+    panel.query = '';
+    panel.search.value = '';
+    panel.message = '';
+  }
   renderAll();
 }
 
@@ -542,7 +714,7 @@ async function syncFromBackground() {
       if (!draft.profiles.some((profile) => profile.id === selectedId)) {
         selectedId = draft.activeProfileId;
       }
-      validationErrors = { fieldErrors: {}, delayError: null };
+      validationErrors = null;
       renderAll();
     } else {
       renderModePill();
@@ -574,29 +746,29 @@ async function saveChanges() {
     } else {
       renderFieldErrors();
     }
-    renderDelayError();
+    renderTimeoutError();
+    renderRulePanels();
     updateDirtyUi();
 
     showToast(
       firstInvalid
-        ? `请先修正配置「${firstInvalid.name?.trim() || '未命名代理'}」`
+        ? t('profileInvalid').replace('{NAME}', firstInvalid.name?.trim() || t('unnamedProfile'))
         : validation.errors[0],
     );
 
     if (firstInvalid) {
       const firstField = Object.keys(validation.fieldErrors[firstInvalid.id])[0];
       if (firstField) focusField(firstField);
-    } else if (validation.delayError) {
-      els.autoDelay.scrollIntoView({ block: 'center' });
-      els.autoDelay.focus();
+    } else if (validation.autoErrors?.fieldErrors?.timeoutSec) {
+      els.autoTimeout.scrollIntoView({ block: 'center' });
+      els.autoTimeout.focus();
     }
     return;
   }
 
   setBusy(true);
-  els.saveStatusText.textContent = '正在保存…';
-  els.saveChanges.textContent = '正在保存…';
-  updateDirtyUi();
+  els.saveStatusText.textContent = t('saving');
+  els.saveChanges.textContent = t('saving');
 
   try {
     const response = await chrome.runtime.sendMessage({
@@ -604,10 +776,10 @@ async function saveChanges() {
       settings: {
         profiles: draft.profiles,
         activeProfileId: draft.activeProfileId,
-        autoDelaySec: draft.autoDelaySec,
+        auto: draft.auto,
       },
     });
-    if (!response?.ok) throw new Error(response?.error || '保存失败');
+    if (!response?.ok) throw new Error(response?.error || t('actionFailed'));
 
     persistedMode = response.state.config.mode;
     persisted = cloneSettings(response.state.config);
@@ -615,14 +787,14 @@ async function saveChanges() {
     if (!draft.profiles.some((profile) => profile.id === selectedId)) {
       selectedId = draft.activeProfileId;
     }
-    validationErrors = { fieldErrors: {}, delayError: null };
+    validationErrors = null;
     renderAll();
-    showToast('设置已保存');
+    showToast(t('settingsSaved'));
   } catch (error) {
-    showToast(error?.message || '保存失败');
+    showToast(error?.message || t('actionFailed'));
   } finally {
     setBusy(false);
-    els.saveChanges.textContent = '保存设置';
+    els.saveChanges.textContent = t('saveSettings');
     updateDirtyUi();
   }
 }
@@ -631,21 +803,21 @@ function discardChanges() {
   if (!persisted || busy) return;
   draft = cloneSettings(persisted);
   selectedId = draft.activeProfileId;
-  validationErrors = { fieldErrors: {}, delayError: null };
+  validationErrors = null;
   renderAll();
-  showToast('已撤销未保存的更改');
+  showToast(t('discarded'));
 }
 
 function exportConfig() {
   if (busy || !draft) return;
   if (isDirty()) {
-    showToast('请先保存设置后再导出');
+    showToast(t('exportDirty'));
     return;
   }
 
   const payload = {
     format: 'auto-switch-settings',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: {
       profiles: draft.profiles.map((profile) => ({
@@ -653,7 +825,11 @@ function exportConfig() {
         bypassList: [...(profile.bypassList || [])],
       })),
       activeProfileId: draft.activeProfileId,
-      autoDelaySec: draft.autoDelaySec,
+      auto: {
+        defaultRoute: draft.auto.defaultRoute,
+        timeoutSec: draft.auto.timeoutSec,
+        rules: draft.auto.rules.map((rule) => ({ ...rule })),
+      },
     },
   };
 
@@ -667,17 +843,22 @@ function exportConfig() {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('配置已导出');
+  showToast(t('exportDone'));
 }
 
 function extractSettings(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
   const candidate = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : parsed;
   if (!Array.isArray(candidate.profiles)) return null;
+  const auto = candidate.auto && typeof candidate.auto === 'object' ? candidate.auto : {};
   return {
     profiles: candidate.profiles,
     activeProfileId: candidate.activeProfileId,
-    autoDelaySec: candidate.autoDelaySec,
+    auto: {
+      defaultRoute: auto.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT,
+      timeoutSec: auto.timeoutSec ?? LIMITS.DEFAULT_TIMEOUT_SEC,
+      rules: Array.isArray(auto.rules) ? auto.rules : [],
+    },
   };
 }
 
@@ -686,7 +867,7 @@ async function handleImportFile() {
   els.importFile.value = '';
   if (!file || busy) return;
   if (file.size > 1024 * 1024) {
-    showToast('配置文件过大（最大 1 MB）');
+    showToast(t('importTooLarge'));
     return;
   }
 
@@ -694,42 +875,43 @@ async function handleImportFile() {
   try {
     parsed = JSON.parse(await file.text());
   } catch {
-    showToast('无法解析 JSON 文件');
+    showToast(t('importBadJson'));
     return;
   }
 
   const settings = extractSettings(parsed);
   if (!settings) {
-    showToast('不是有效的 Auto Switch 配置文件');
+    showToast(t('importInvalid'));
     return;
   }
 
   const validation = validateSettingsDraft(settings);
   if (validation.errors.length) {
-    showToast(`导入失败：${validation.errors[0]}`);
+    showToast(t('importFailed').replace('{MESSAGE}', validation.errors[0]));
     return;
   }
 
   draft = sanitizeSettingsDraft(settings);
   selectedId = draft.activeProfileId;
-  validationErrors = { fieldErrors: {}, delayError: null };
+  validationErrors = null;
+  for (const panel of Object.values(panels)) {
+    panel.query = '';
+    panel.search.value = '';
+    panel.message = '';
+  }
   renderAll();
-  showToast('已载入配置，请点击“保存设置”使其生效');
+  showToast(t('importLoaded'));
 }
 
 function restoreDefaults() {
   if (busy) return;
-  if (!window.confirm('确定恢复默认配置吗？恢复后仍需点击“保存设置”才会生效。')) return;
+  if (!window.confirm(t('restoreConfirm'))) return;
   const defaults = createDefaultConfig();
-  draft = {
-    profiles: defaults.profiles.map((profile) => ({ ...profile, bypassList: [...profile.bypassList] })),
-    activeProfileId: defaults.activeProfileId,
-    autoDelaySec: defaults.autoDelaySec,
-  };
+  draft = cloneSettings(defaults);
   selectedId = draft.activeProfileId;
-  validationErrors = { fieldErrors: {}, delayError: null };
+  validationErrors = null;
   renderAll();
-  showToast('已载入默认配置，请点击“保存设置”使其生效');
+  showToast(t('defaultsLoaded'));
 }
 
 function setActiveNav(targetId) {
@@ -760,22 +942,40 @@ function bindStaticEvents() {
   els.importFile.addEventListener('change', handleImportFile);
   els.restoreDefaults.addEventListener('click', restoreDefaults);
 
-  els.autoDelay.addEventListener('input', () => {
+  els.autoTimeout.addEventListener('input', () => {
     if (!draft) return;
-    draft.autoDelaySec = els.autoDelay.value;
-    clearDelayError();
-    updatePresetState();
+    draft.auto.timeoutSec = els.autoTimeout.value;
+    if (validationErrors?.autoErrors?.fieldErrors) delete validationErrors.autoErrors.fieldErrors.timeoutSec;
+    renderTimeoutError();
     updateDirtyUi();
   });
 
-  for (const button of presetButtons) {
+  for (const button of routeButtons) {
     button.addEventListener('click', () => {
       if (!draft) return;
-      els.autoDelay.value = button.dataset.seconds;
-      draft.autoDelaySec = button.dataset.seconds;
-      clearDelayError();
-      updatePresetState();
+      draft.auto.defaultRoute = button.dataset.route === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+      renderDefaultRoute();
       updateDirtyUi();
+    });
+  }
+
+  for (const panel of Object.values(panels)) {
+    panel.add.addEventListener('click', () => addRule(panel.route));
+    panel.clear.addEventListener('click', () => clearRules(panel.route));
+    panel.input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addRule(panel.route);
+      }
+    });
+    panel.input.addEventListener('input', () => {
+      if (!panel.message) return;
+      panel.message = '';
+      renderRulePanels();
+    });
+    panel.search.addEventListener('input', () => {
+      panel.query = panel.search.value;
+      renderRulePanels();
     });
   }
 
@@ -787,15 +987,22 @@ function bindStaticEvents() {
 }
 
 async function init() {
+  applyI18n();
+  els.saveChanges.textContent = t('saveSettings');
+  els.discardChanges.textContent = t('discardChanges');
+  els.saveStatusText.textContent = t('savedAll');
   bindStaticEvents();
   updateNavOnScroll();
+
+  const hash = window.location.hash.replace('#', '');
+  if (hash) setActiveNav(hash);
+
   try {
-    const state = await fetchState();
-    adoptState(state);
+    adoptState(await fetchState());
   } catch (error) {
-    els.profileList.replaceChildren(el('div', 'empty-state', '无法读取配置，请刷新页面重试。'));
-    els.editorPanel.replaceChildren(el('div', 'empty-state', '扩展后台暂不可用。'));
-    showToast(error?.message || '读取配置失败');
+    els.profileList.replaceChildren(el('div', 'empty-state', t('readStateFailed')));
+    els.editorPanel.replaceChildren(el('div', 'empty-state', t('backgroundUnavailable')));
+    showToast(error?.message || t('readStateFailed'));
   }
 }
 

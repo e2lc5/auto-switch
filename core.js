@@ -4,10 +4,9 @@ export const MODES = Object.freeze({
   AUTO: 'auto',
 });
 
-export const AUTO_PHASES = Object.freeze({
-  IDLE: 'idle',
-  WAITING: 'waiting',
-  PROXIED: 'proxied',
+export const ROUTES = Object.freeze({
+  DIRECT: 'direct',
+  PROXY: 'proxy',
 });
 
 export const PROXY_SCHEMES = Object.freeze(['http', 'https', 'socks4', 'socks5']);
@@ -17,19 +16,23 @@ export const DEFAULT_BYPASS_LIST = Object.freeze(['localhost', '127.0.0.1']);
 export const LIMITS = Object.freeze({
   MIN_PORT: 1,
   MAX_PORT: 65535,
-  MIN_DELAY_SEC: 1,
-  MAX_DELAY_SEC: 86400,
   MAX_PROFILES: 50,
   MAX_NAME_LENGTH: 40,
   MAX_HOST_LENGTH: 253,
   MAX_CREDENTIAL_LENGTH: 255,
   MAX_BYPASS_ENTRIES: 200,
   MAX_BYPASS_LENGTH: 255,
+  MAX_RULES: 500,
+  MAX_PATTERN_LENGTH: 253,
+  MIN_TIMEOUT_SEC: 3,
+  MAX_TIMEOUT_SEC: 120,
+  DEFAULT_TIMEOUT_SEC: 10,
+  MAX_LEARNED_EVENTS: 12,
 });
 
 export const STORAGE_KEYS = Object.freeze({
   CONFIG: 'as_config',
-  AUTO: 'as_auto',
+  RUNTIME: 'as_runtime',
 });
 
 export const MESSAGE_TYPES = Object.freeze({
@@ -37,20 +40,47 @@ export const MESSAGE_TYPES = Object.freeze({
   SET_MODE: 'SET_MODE',
   SET_ACTIVE_PROFILE: 'SET_ACTIVE_PROFILE',
   SAVE_SETTINGS: 'SAVE_SETTINGS',
-  RESET_AUTO: 'RESET_AUTO',
+  ADD_RULE: 'ADD_RULE',
+  DELETE_RULE: 'DELETE_RULE',
+  CLEAR_RULES: 'CLEAR_RULES',
+  SET_RULE_ROUTE: 'SET_RULE_ROUTE',
+  TOGGLE_RULE_LOCK: 'TOGGLE_RULE_LOCK',
 });
+
+const ENGLISH_UI = (() => {
+  try {
+    const language = String(globalThis.chrome?.i18n?.getUILanguage?.() || '').toLowerCase();
+    return Boolean(language) && !language.startsWith('zh');
+  } catch {
+    return false;
+  }
+})();
+
+function L(zh, en) {
+  return ENGLISH_UI ? en : zh;
+}
+
+// 常见二级后缀，用于把 www.api.github.com 归并到 github.com
+const MULTI_LEVEL_SUFFIXES = new Set([
+  'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'ac.cn',
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk',
+  'co.jp', 'ne.jp', 'or.jp', 'ac.jp',
+  'com.au', 'net.au', 'org.au', 'edu.au',
+  'com.br', 'com.tw', 'com.hk', 'com.sg', 'com.mx', 'com.tr', 'com.ru',
+  'co.kr', 'co.in', 'co.nz', 'co.za', 'com.ar', 'com.pl',
+]);
 
 export function createId() {
   if (globalThis.crypto?.randomUUID) {
     return globalThis.crypto.randomUUID();
   }
-  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function createDefaultProfile(overrides = {}) {
   return {
     id: 'default',
-    name: '默认代理',
+    name: L('默认代理', 'Default proxy'),
     scheme: 'http',
     host: '127.0.0.1',
     port: 7890,
@@ -61,22 +91,29 @@ export function createDefaultProfile(overrides = {}) {
   };
 }
 
+export function createDefaultAuto() {
+  return {
+    defaultRoute: ROUTES.DIRECT,
+    timeoutSec: LIMITS.DEFAULT_TIMEOUT_SEC,
+    rules: [],
+  };
+}
+
 export function createDefaultConfig() {
   const profile = createDefaultProfile();
   return {
     mode: MODES.DIRECT,
     profiles: [profile],
     activeProfileId: profile.id,
-    autoDelaySec: 10,
+    auto: createDefaultAuto(),
   };
 }
 
-export function createIdleAuto() {
+export function createEmptyRuntime() {
   return {
-    phase: AUTO_PHASES.IDLE,
-    triggerAt: null,
-    deadline: null,
-    triggerHost: '',
+    pending: 0,
+    learned: [],
+    lastLearnedAt: 0,
   };
 }
 
@@ -95,58 +132,156 @@ export function normalizeBypassList(list) {
   return result;
 }
 
+/**
+ * 归一化域名规则：支持 example.com、*.example.com、.example.com、带协议的 URL。
+ * 统一返回 example.com 或 *.example.com；无效时返回空字符串。
+ */
+export function normalizePattern(input) {
+  if (typeof input !== 'string') return '';
+  let value = input.trim().toLowerCase();
+  if (!value) return '';
+  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+  value = value.split(/[/?#]/)[0];
+  value = value.replace(/:\d+$/, '');
+
+  let wildcard = false;
+  if (value.startsWith('*')) {
+    wildcard = true;
+    value = value.replace(/^\*+/, '').replace(/^\./, '');
+  } else if (value.startsWith('.')) {
+    wildcard = true;
+    value = value.slice(1);
+  }
+
+  value = value.replace(/\.+$/, '');
+  if (!value) return '';
+  if (/[\s*/:#?@]/.test(value)) return '';
+  if (value.length > LIMITS.MAX_PATTERN_LENGTH) return '';
+  return wildcard ? `*.${value}` : value;
+}
+
+export function patternMatchesHost(pattern, host) {
+  if (!pattern || !host) return false;
+  const target = String(host).trim().toLowerCase().replace(/\.$/, '');
+  if (!target) return false;
+  if (pattern.startsWith('*.')) {
+    const base = pattern.slice(2);
+    return target === base || target.endsWith(`.${base}`);
+  }
+  return target === pattern;
+}
+
+export function isLocalHost(host) {
+  if (!host) return true;
+  const value = String(host).toLowerCase();
+  if (value === 'localhost' || value.endsWith('.localhost')) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(value)) return true;
+  if (value.includes(':')) return true;
+  return false;
+}
+
+export function toBaseDomain(host) {
+  const value = String(host || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!value) return '';
+  if (isLocalHost(value)) return value;
+  const parts = value.split('.');
+  if (parts.length <= 2) return value;
+  const lastTwo = parts.slice(-2).join('.');
+  if (MULTI_LEVEL_SUFFIXES.has(lastTwo)) return parts.slice(-3).join('.');
+  return lastTwo;
+}
+
+export function findRuleForHost(rules, host) {
+  if (!Array.isArray(rules) || !host) return null;
+  let best = null;
+  for (const rule of rules) {
+    if (!rule || !patternMatchesHost(rule.pattern, host)) continue;
+    // 精确规则优先级最高
+    if (!rule.pattern.startsWith('*.')) return rule;
+    if (!best || rule.pattern.length > best.pattern.length) best = rule;
+  }
+  return best;
+}
+
+export function resolveRoute(config, host) {
+  const rule = findRuleForHost(config?.auto?.rules, host);
+  if (rule) return rule.route;
+  return config?.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+}
+
 export function validateProfile(profile) {
   const errors = {};
   if (!profile || typeof profile !== 'object') {
-    errors.general = '代理配置格式无效';
+    errors.general = L('代理配置格式无效', 'Invalid proxy profile');
     return errors;
   }
 
   const name = typeof profile.name === 'string' ? profile.name.trim() : '';
   if (!name) {
-    errors.name = '请填写配置名称';
+    errors.name = L('请填写配置名称', 'Enter a profile name');
   } else if (name.length > LIMITS.MAX_NAME_LENGTH) {
-    errors.name = `配置名称不能超过 ${LIMITS.MAX_NAME_LENGTH} 个字符`;
+    errors.name = L(
+      `配置名称不能超过 ${LIMITS.MAX_NAME_LENGTH} 个字符`,
+      `Name must be at most ${LIMITS.MAX_NAME_LENGTH} characters`,
+    );
   }
 
   if (!PROXY_SCHEMES.includes(profile.scheme)) {
-    errors.scheme = '请选择受支持的代理协议';
+    errors.scheme = L('请选择受支持的代理协议', 'Choose a supported protocol');
   }
 
   const host = typeof profile.host === 'string' ? profile.host.trim() : '';
   if (!host) {
-    errors.host = '请填写服务器地址';
+    errors.host = L('请填写服务器地址', 'Enter the server address');
   } else if (host.length > LIMITS.MAX_HOST_LENGTH) {
-    errors.host = `服务器地址不能超过 ${LIMITS.MAX_HOST_LENGTH} 个字符`;
+    errors.host = L(
+      `服务器地址不能超过 ${LIMITS.MAX_HOST_LENGTH} 个字符`,
+      `Server address must be at most ${LIMITS.MAX_HOST_LENGTH} characters`,
+    );
   } else if (/[\s/?#@]/.test(host) || host.includes('://')) {
-    errors.host = '只填写主机名或 IP，不要包含协议、路径、空格或 @';
+    errors.host = L(
+      '只填写主机名或 IP，不要包含协议、路径、空格或 @',
+      'Enter host or IP only, without protocol, path, spaces or @',
+    );
   }
 
   const port = Number(profile.port);
   if (!Number.isInteger(port) || port < LIMITS.MIN_PORT || port > LIMITS.MAX_PORT) {
-    errors.port = `端口需为 ${LIMITS.MIN_PORT}–${LIMITS.MAX_PORT} 的整数`;
+    errors.port = L(
+      `端口需为 ${LIMITS.MIN_PORT}–${LIMITS.MAX_PORT} 的整数`,
+      `Port must be an integer between ${LIMITS.MIN_PORT} and ${LIMITS.MAX_PORT}`,
+    );
   }
 
   for (const field of ['username', 'password']) {
     const value = profile[field];
     if (value == null) continue;
     if (typeof value !== 'string') {
-      errors[field] = '格式无效';
+      errors[field] = L('格式无效', 'Invalid value');
     } else if (value.length > LIMITS.MAX_CREDENTIAL_LENGTH) {
-      errors[field] = `不能超过 ${LIMITS.MAX_CREDENTIAL_LENGTH} 个字符`;
+      errors[field] = L(
+        `不能超过 ${LIMITS.MAX_CREDENTIAL_LENGTH} 个字符`,
+        `At most ${LIMITS.MAX_CREDENTIAL_LENGTH} characters`,
+      );
     }
   }
 
   if (profile.bypassList != null && !Array.isArray(profile.bypassList)) {
-    errors.bypassList = '绕过列表格式无效';
+    errors.bypassList = L('绕过列表格式无效', 'Invalid bypass list');
   } else if (Array.isArray(profile.bypassList)) {
     const lines = profile.bypassList.filter((item) => typeof item === 'string' && item.trim());
     if (lines.length > LIMITS.MAX_BYPASS_ENTRIES) {
-      errors.bypassList = `绕过列表最多 ${LIMITS.MAX_BYPASS_ENTRIES} 条`;
+      errors.bypassList = L(
+        `绕过列表最多 ${LIMITS.MAX_BYPASS_ENTRIES} 条`,
+        `At most ${LIMITS.MAX_BYPASS_ENTRIES} bypass entries`,
+      );
     } else if (lines.some((item) => item.trim().length > LIMITS.MAX_BYPASS_LENGTH)) {
-      errors.bypassList = `单条绕过规则不能超过 ${LIMITS.MAX_BYPASS_LENGTH} 个字符`;
+      errors.bypassList = L(
+        `单条绕过规则不能超过 ${LIMITS.MAX_BYPASS_LENGTH} 个字符`,
+        `A bypass entry must be at most ${LIMITS.MAX_BYPASS_LENGTH} characters`,
+      );
     } else if (profile.bypassList.some((item) => item != null && typeof item !== 'string')) {
-      errors.bypassList = '绕过列表格式无效';
+      errors.bypassList = L('绕过列表格式无效', 'Invalid bypass list');
     }
   }
 
@@ -167,6 +302,56 @@ export function sanitizeProfile(profile) {
     username: typeof profile.username === 'string' ? profile.username : '',
     password: typeof profile.password === 'string' ? profile.password : '',
     bypassList: normalizeBypassList(profile.bypassList),
+  };
+}
+
+export function sanitizeRule(rule, seen = new Set()) {
+  const pattern = normalizePattern(rule?.pattern);
+  const id = typeof rule?.id === 'string' && rule.id && !seen.has(rule.id) ? rule.id : createId();
+  seen.add(id);
+  return {
+    id,
+    pattern,
+    route: rule?.route === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT,
+    locked: Boolean(rule?.locked),
+    auto: Boolean(rule?.auto),
+  };
+}
+
+export function normalizeRules(raw) {
+  if (!Array.isArray(raw)) return [];
+  const rules = [];
+  const patterns = new Set();
+  const ids = new Set();
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    if (rules.length >= LIMITS.MAX_RULES) break;
+    const pattern = normalizePattern(item.pattern);
+    if (!pattern || patterns.has(pattern)) continue;
+    patterns.add(pattern);
+    rules.push(sanitizeRule({ ...item, pattern }, ids));
+  }
+
+  return rules;
+}
+
+export function normalizeAuto(raw) {
+  const defaults = createDefaultAuto();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const defaultRoute = raw.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+  const timeout = Number(raw.timeoutSec);
+  const timeoutSec = Number.isInteger(timeout)
+    && timeout >= LIMITS.MIN_TIMEOUT_SEC
+    && timeout <= LIMITS.MAX_TIMEOUT_SEC
+    ? timeout
+    : defaults.timeoutSec;
+
+  return {
+    defaultRoute,
+    timeoutSec,
+    rules: normalizeRules(raw.rules),
   };
 }
 
@@ -193,7 +378,7 @@ export function normalizeConfig(raw) {
 
     profiles.push({
       id,
-      name: name ? name.slice(0, LIMITS.MAX_NAME_LENGTH) : `代理 ${profiles.length + 1}`,
+      name: name ? name.slice(0, LIMITS.MAX_NAME_LENGTH) : L(`代理 ${profiles.length + 1}`, `Proxy ${profiles.length + 1}`),
       scheme: PROXY_SCHEMES.includes(item.scheme) ? item.scheme : 'http',
       host: validHost ? host : '127.0.0.1',
       port: validPort ? port : 7890,
@@ -213,69 +398,129 @@ export function normalizeConfig(raw) {
   }
 
   const mode = Object.values(MODES).includes(raw.mode) ? raw.mode : MODES.DIRECT;
-  const delay = Number(raw.autoDelaySec);
-  const autoDelaySec = Number.isInteger(delay) && delay >= LIMITS.MIN_DELAY_SEC && delay <= LIMITS.MAX_DELAY_SEC
-    ? delay
-    : defaults.autoDelaySec;
 
-  return { mode, profiles, activeProfileId, autoDelaySec };
+  return { mode, profiles, activeProfileId, auto: normalizeAuto(raw.auto) };
+}
+
+export function validateAuto(auto) {
+  const errors = [];
+  const fieldErrors = {};
+  const ruleErrors = {};
+  const value = auto && typeof auto === 'object' ? auto : {};
+
+  if (!Object.values(ROUTES).includes(value.defaultRoute)) {
+    fieldErrors.defaultRoute = L('默认通道无效', 'Invalid default route');
+    errors.push(fieldErrors.defaultRoute);
+  }
+
+  const timeout = Number(value.timeoutSec);
+  if (!Number.isInteger(timeout) || timeout < LIMITS.MIN_TIMEOUT_SEC || timeout > LIMITS.MAX_TIMEOUT_SEC) {
+    fieldErrors.timeoutSec = L(
+      `超时时间需为 ${LIMITS.MIN_TIMEOUT_SEC}–${LIMITS.MAX_TIMEOUT_SEC} 之间的整数（秒）`,
+      `Timeout must be an integer between ${LIMITS.MIN_TIMEOUT_SEC} and ${LIMITS.MAX_TIMEOUT_SEC} seconds`,
+    );
+    errors.push(fieldErrors.timeoutSec);
+  }
+
+  const rules = Array.isArray(value.rules) ? value.rules : [];
+  if (rules.length > LIMITS.MAX_RULES) {
+    errors.push(L(
+      `最多只能记录 ${LIMITS.MAX_RULES} 条地址规则`,
+      `At most ${LIMITS.MAX_RULES} address rules are allowed`,
+    ));
+  }
+
+  const patterns = new Set();
+  rules.forEach((rule, index) => {
+    const pattern = normalizePattern(rule?.pattern);
+    if (!pattern) {
+      ruleErrors[index] = L(
+        '地址格式无效，请填写 *.example.com 或 example.com',
+        'Invalid address. Use *.example.com or example.com',
+      );
+      errors.push(L(`第 ${index + 1} 条规则：`, `Rule ${index + 1}: `) + ruleErrors[index]);
+      return;
+    }
+    if (patterns.has(pattern)) {
+      ruleErrors[index] = L('地址重复', 'Duplicate address');
+      errors.push(L(`规则「${pattern}」重复`, `Duplicate rule "${pattern}"`));
+      return;
+    }
+    patterns.add(pattern);
+    if (!Object.values(ROUTES).includes(rule?.route)) {
+      ruleErrors[index] = L('通道无效', 'Invalid route');
+      errors.push(L(
+        `规则「${pattern}」的通道无效`,
+        `Rule "${pattern}" has an invalid route`,
+      ));
+    }
+  });
+
+  return { errors, fieldErrors, ruleErrors };
 }
 
 export function validateSettingsDraft(draft) {
-  const errors = [];
   const fieldErrors = {};
-  let delayError = null;
 
   if (!draft || typeof draft !== 'object') {
-    return { errors: ['设置格式无效'], fieldErrors, delayError };
+    return {
+      errors: [L('设置格式无效', 'Invalid settings')],
+      fieldErrors,
+      autoErrors: { errors: [], fieldErrors: {}, ruleErrors: {} },
+    };
   }
 
+  const errors = [];
   const profiles = Array.isArray(draft.profiles) ? draft.profiles : [];
   if (!profiles.length) {
-    errors.push('至少需要保留一个代理配置');
+    errors.push(L('至少需要保留一个代理配置', 'Keep at least one proxy profile'));
   }
   if (profiles.length > LIMITS.MAX_PROFILES) {
-    errors.push(`最多只能创建 ${LIMITS.MAX_PROFILES} 个代理配置`);
+    errors.push(L(
+      `最多只能创建 ${LIMITS.MAX_PROFILES} 个代理配置`,
+      `At most ${LIMITS.MAX_PROFILES} proxy profiles are allowed`,
+    ));
   }
 
   const ids = new Set();
   profiles.forEach((profile, index) => {
     const label = typeof profile?.name === 'string' && profile.name.trim()
       ? profile.name.trim()
-      : `配置 ${index + 1}`;
+      : L(`配置 ${index + 1}`, `Profile ${index + 1}`);
     const profileErrors = validateProfile(profile);
     if (hasErrors(profileErrors)) {
       const key = profile?.id || `index-${index}`;
       fieldErrors[key] = profileErrors;
-      errors.push(`配置「${label}」：${Object.values(profileErrors)[0]}`);
+      errors.push(L(`配置「${label}」：`, `Profile "${label}": `) + Object.values(profileErrors)[0]);
     }
     if (typeof profile?.id !== 'string' || !profile.id) {
-      errors.push(`配置「${label}」缺少 ID`);
+      errors.push(L(`配置「${label}」缺少 ID`, `Profile "${label}" is missing an ID`));
     } else if (ids.has(profile.id)) {
-      errors.push(`配置「${label}」的 ID 重复`);
+      errors.push(L(`配置「${label}」的 ID 重复`, `Profile "${label}" has a duplicate ID`));
     } else {
       ids.add(profile.id);
     }
   });
 
   if (!ids.has(draft.activeProfileId)) {
-    errors.push('当前代理配置不存在，请重新选择');
+    errors.push(L('当前代理配置不存在，请重新选择', 'The current proxy profile no longer exists'));
   }
 
-  const delay = Number(draft.autoDelaySec);
-  if (!Number.isInteger(delay) || delay < LIMITS.MIN_DELAY_SEC || delay > LIMITS.MAX_DELAY_SEC) {
-    delayError = `等待时间需为 ${LIMITS.MIN_DELAY_SEC}–${LIMITS.MAX_DELAY_SEC} 之间的整数（秒）`;
-    errors.push(delayError);
-  }
+  const autoErrors = validateAuto(draft.auto);
+  errors.push(...autoErrors.errors);
 
-  return { errors, fieldErrors, delayError };
+  return { errors, fieldErrors, autoErrors };
 }
 
 export function sanitizeSettingsDraft(draft) {
   return {
     profiles: draft.profiles.map(sanitizeProfile),
     activeProfileId: draft.activeProfileId,
-    autoDelaySec: Number(draft.autoDelaySec),
+    auto: {
+      defaultRoute: draft.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT,
+      timeoutSec: Number(draft.auto?.timeoutSec),
+      rules: (Array.isArray(draft.auto?.rules) ? draft.auto.rules : []).map((rule) => sanitizeRule(rule)),
+    },
   };
 }
 
@@ -290,7 +535,7 @@ export function buildProxyConfig(mode, profile) {
   }
 
   if (!profile) {
-    throw new Error('未找到可用的代理配置');
+    throw new Error(L('未找到可用的代理配置', 'No proxy profile available'));
   }
 
   const errors = validateProfile(profile);
@@ -313,11 +558,12 @@ export function buildProxyConfig(mode, profile) {
   return { mode: 'fixed_servers', rules };
 }
 
-export function getProfileEndpoint(profile) {
-  if (!profile) return '';
-  let host = profile.host || '';
-  if (host.includes(':') && !host.startsWith('[')) host = `[${host}]`;
-  return `${profile.scheme}://${host}:${profile.port}`;
+export function formatHostPort(host, port) {
+  const rawHost = String(host ?? '').trim();
+  if (!rawHost) return '';
+  let displayHost = rawHost;
+  if (displayHost.includes(':') && !displayHost.startsWith('[')) displayHost = `[${displayHost}]`;
+  return `${displayHost}:${port}`;
 }
 
 export function getRequestHost(url) {
@@ -328,26 +574,86 @@ export function getRequestHost(url) {
   }
 }
 
-export function normalizeAutoState(raw) {
-  if (!raw || typeof raw !== 'object') return createIdleAuto();
-  const phase = Object.values(AUTO_PHASES).includes(raw.phase) ? raw.phase : AUTO_PHASES.IDLE;
-  if (phase === AUTO_PHASES.IDLE) return createIdleAuto();
-
-  const triggerAt = Number(raw.triggerAt);
-  const deadline = Number(raw.deadline);
-  if (!Number.isFinite(triggerAt) || !Number.isFinite(deadline) || deadline < triggerAt) {
-    return createIdleAuto();
-  }
-
-  return {
-    phase,
-    triggerAt,
-    deadline,
-    triggerHost: typeof raw.triggerHost === 'string' ? raw.triggerHost.slice(0, 255) : '',
-  };
+function pacProxyString(profile) {
+  const keywords = { http: 'PROXY', https: 'HTTPS', socks4: 'SOCKS', socks5: 'SOCKS5' };
+  const keyword = keywords[profile.scheme] || 'PROXY';
+  return `${keyword} ${formatHostPort(profile.host, profile.port)}`;
 }
 
-export function computeRemainingMs(auto, now = Date.now()) {
-  if (!auto || auto.phase !== AUTO_PHASES.WAITING) return 0;
-  return Math.max(0, Number(auto.deadline) - now);
+/**
+ * 生成 PAC：精确规则优先，其次是最长 *.suffix，最后使用默认通道。
+ */
+export function buildPacScript(config) {
+  const profile = getActiveProfile(config);
+  if (!profile) throw new Error(L('未找到可用的代理配置', 'No proxy profile available'));
+
+  const errors = validateProfile(profile);
+  if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
+
+  const rules = [...(config.auto?.rules || [])]
+    .map((rule) => ({
+      h: rule.pattern.startsWith('*.') ? rule.pattern.slice(2) : rule.pattern,
+      w: rule.pattern.startsWith('*.'),
+      r: rule.route,
+    }))
+    .sort((a, b) => {
+      if (a.w !== b.w) return a.w ? 1 : -1;
+      return b.h.length - a.h.length;
+    });
+
+  const bypass = normalizeBypassList(profile.bypassList);
+  const defaultRoute = config.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+
+  return [
+    `var AS_RULES = ${JSON.stringify(rules)};`,
+    `var AS_BYPASS = ${JSON.stringify(bypass)};`,
+    `var AS_DEFAULT = ${JSON.stringify(defaultRoute)};`,
+    `var AS_PROXY = ${JSON.stringify(pacProxyString(profile))};`,
+    'function FindProxyForURL(url, host) {',
+    '  host = String(host || "").toLowerCase();',
+    '  var best = null, bestLen = -1;',
+    '  for (var i = 0; i < AS_RULES.length; i++) {',
+    '    var rule = AS_RULES[i];',
+    '    if (rule.w) {',
+    '      if (host === rule.h || (host.length > rule.h.length && host.slice(-1 * (rule.h.length + 1)) === "." + rule.h)) {',
+    '        if (rule.h.length > bestLen) { best = rule; bestLen = rule.h.length; }',
+    '      }',
+    '    } else if (host === rule.h) {',
+    '      best = rule;',
+    '      break;',
+    '    }',
+    '  }',
+    '  var route = best ? best.r : AS_DEFAULT;',
+    '  if (route !== "proxy") return "DIRECT";',
+    '  for (var j = 0; j < AS_BYPASS.length; j++) {',
+    '    if (shExpMatch(host, AS_BYPASS[j])) return "DIRECT";',
+    '  }',
+    '  return AS_PROXY;',
+    '}',
+  ].join('\n');
+}
+
+export function normalizeRuntime(raw) {
+  const defaults = createEmptyRuntime();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const pending = Number(raw.pending);
+  const lastLearnedAt = Number(raw.lastLearnedAt);
+  const learned = Array.isArray(raw.learned)
+    ? raw.learned
+      .filter((item) => item && typeof item === 'object' && typeof item.pattern === 'string')
+      .slice(0, LIMITS.MAX_LEARNED_EVENTS)
+      .map((item) => ({
+        pattern: normalizePattern(item.pattern),
+        host: typeof item.host === 'string' ? item.host.slice(0, LIMITS.MAX_HOST_LENGTH) : '',
+        at: Number(item.at) || 0,
+      }))
+      .filter((item) => item.pattern)
+    : [];
+
+  return {
+    pending: Number.isInteger(pending) && pending > 0 ? pending : 0,
+    learned,
+    lastLearnedAt: Number.isFinite(lastLearnedAt) && lastLearnedAt > 0 ? lastLearnedAt : 0,
+  };
 }

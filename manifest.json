@@ -1,16 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Auto Switch - 智能代理切换",
+  "name": "__MSG_appName__",
   "short_name": "Auto Switch",
-  "version": "1.0.0",
-  "description": "参考 SwitchyOmega 的轻量代理切换插件：支持直连、固定代理，以及请求后按可设置时间自动切换到代理。",
+  "version": "2.0.0",
+  "description": "__MSG_appDesc__",
+  "default_locale": "zh_CN",
   "minimum_chrome_version": "116",
   "permissions": [
     "proxy",
     "storage",
     "webRequest",
-    "webRequestAuthProvider",
-    "alarms"
+    "webRequestAuthProvider"
   ],
   "host_permissions": [
     "<all_urls>"

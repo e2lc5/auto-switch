@@ -1,0 +1,446 @@
+{
+  "appName": {
+    "message": "Auto Switch - Smart Proxy Switcher"
+  },
+  "appDesc": {
+    "message": "Route domains automatically: direct addresses connect straight, proxy addresses use the proxy; direct connections that fail to connect in time move to the proxy list."
+  },
+  "brandSub": {
+    "message": "Smart proxy"
+  },
+  "bypassCount": {
+    "message": "{COUNT} bypass"
+  },
+  "allProxied": {
+    "message": "Proxy all"
+  },
+  "badgeDirect": {
+    "message": "Auto Switch · Direct"
+  },
+  "badgeProxy": {
+    "message": "Auto Switch · Proxy"
+  },
+  "badgeAuto": {
+    "message": "Auto Switch · Auto"
+  },
+  "modeDirect": {
+    "message": "Direct"
+  },
+  "modeProxy": {
+    "message": "Proxy"
+  },
+  "modeAuto": {
+    "message": "Auto"
+  },
+  "modeDirectDesc": {
+    "message": "No proxy"
+  },
+  "modeProxyDesc": {
+    "message": "Always use proxy"
+  },
+  "modeAutoDesc": {
+    "message": "Route by address"
+  },
+  "profileLabel": {
+    "message": "Proxy profile"
+  },
+  "profileHintDirect": {
+    "message": "Used when switching to Proxy or Auto"
+  },
+  "profileHintProxy": {
+    "message": "Proxy mode is using this profile"
+  },
+  "profileHintAuto": {
+    "message": "Auto mode uses this profile for proxied traffic"
+  },
+  "manageButton": {
+    "message": "Manage"
+  },
+  "statusCurrent": {
+    "message": "Current status"
+  },
+  "directTitle": {
+    "message": "Direct mode enabled"
+  },
+  "directDesc": {
+    "message": "All traffic connects directly without any proxy server."
+  },
+  "proxyTitle": {
+    "message": "Proxy enabled"
+  },
+  "proxyNoProfile": {
+    "message": "No proxy profile selected"
+  },
+  "proxyDesc": {
+    "message": "All traffic always goes through the proxy server."
+  },
+  "autoTitle": {
+    "message": "Auto mode enabled"
+  },
+  "autoDesc": {
+    "message": "Split by address list: direct addresses connect straight, proxy addresses use the proxy."
+  },
+  "autoStatDirect": {
+    "message": "Direct"
+  },
+  "autoStatProxy": {
+    "message": "Proxy"
+  },
+  "autoUnit": {
+    "message": ""
+  },
+  "autoLastLearned": {
+    "message": "Last auto-moved: {PATTERN}"
+  },
+  "autoNoLearned": {
+    "message": "No auto-moved addresses yet"
+  },
+  "autoTimeoutNote": {
+    "message": "Direct connections that fail within {SEC}s move to the proxy list"
+  },
+  "autoManage": {
+    "message": "Manage list"
+  },
+  "footerNote": {
+    "message": "Settings stay on this device"
+  },
+  "fullSettings": {
+    "message": "Full settings →"
+  },
+  "optionsTitle": {
+    "message": "Auto Switch Settings"
+  },
+  "navProfiles": {
+    "message": "Proxy servers"
+  },
+  "navAuto": {
+    "message": "Auto mode"
+  },
+  "navBackup": {
+    "message": "Backup"
+  },
+  "sideTipTitle": {
+    "message": "Tip"
+  },
+  "sideTip": {
+    "message": "Click the Auto Switch icon in the toolbar to switch modes. In auto mode traffic is split by domain, and failing domains move to the proxy list automatically."
+  },
+  "profilesTitle": {
+    "message": "Proxy servers"
+  },
+  "profilesDesc": {
+    "message": "Manage proxy profiles. Proxy mode and the proxied channel in auto mode both use the profile marked as current."
+  },
+  "addProfile": {
+    "message": "+ New proxy"
+  },
+  "profileCount": {
+    "message": "{COUNT} profiles"
+  },
+  "autoSectionTitle": {
+    "message": "Auto mode"
+  },
+  "autoSectionDesc": {
+    "message": "Auto mode splits traffic by domain: direct addresses connect straight, proxy addresses and all their subdomains use the proxy. Direct connections that fail to connect within the limit move to the proxy list automatically."
+  },
+  "defaultRouteLabel": {
+    "message": "Default route for unmatched addresses"
+  },
+  "defaultRouteHelp": {
+    "message": "Used when no rule in either list matches the address."
+  },
+  "timeoutLabel": {
+    "message": "Direct failure timeout"
+  },
+  "timeoutHelp": {
+    "message": "If a direct connection is not established within this time, the domain moves to the proxy list. Pinned rules are never moved."
+  },
+  "timeoutUnit": {
+    "message": "s"
+  },
+  "directListTitle": {
+    "message": "Direct addresses"
+  },
+  "directListDesc": {
+    "message": "Always direct, e.g. local sites. Pin an entry to keep it from being moved."
+  },
+  "proxyListTitle": {
+    "message": "Proxy addresses"
+  },
+  "proxyListDesc": {
+    "message": "The address and all its subdomains use the proxy."
+  },
+  "searchPlaceholder": {
+    "message": "Search addresses…"
+  },
+  "addPlaceholder": {
+    "message": "*.example.com"
+  },
+  "addButton": {
+    "message": "Add"
+  },
+  "clearButton": {
+    "message": "Clear"
+  },
+  "clearConfirmDirect": {
+    "message": "Clear all direct addresses?"
+  },
+  "clearConfirmProxy": {
+    "message": "Clear all proxy addresses?"
+  },
+  "emptyDirect": {
+    "message": "No direct addresses yet"
+  },
+  "emptyProxy": {
+    "message": "No proxy addresses yet"
+  },
+  "emptySearch": {
+    "message": "No matching addresses"
+  },
+  "pinLockedTitle": {
+    "message": "Pinned: never moved automatically. Click to unpin"
+  },
+  "pinUnlockedTitle": {
+    "message": "Not pinned: click to pin to the current route"
+  },
+  "deleteRuleTitle": {
+    "message": "Delete"
+  },
+  "tagAuto": {
+    "message": "auto"
+  },
+  "ruleCount": {
+    "message": "{COUNT}"
+  },
+  "backupTitle": {
+    "message": "Backup and restore"
+  },
+  "backupDesc": {
+    "message": "Export or import proxy profiles and address lists (the current mode is not included)."
+  },
+  "backupHelp": {
+    "message": "The exported JSON contains all proxy profiles (including proxy passwords) and address lists. Keep it safe."
+  },
+  "exportConfig": {
+    "message": "Export"
+  },
+  "importConfig": {
+    "message": "Import"
+  },
+  "restoreDefaults": {
+    "message": "Restore defaults"
+  },
+  "saveSettings": {
+    "message": "Save settings"
+  },
+  "discardChanges": {
+    "message": "Discard"
+  },
+  "savedAll": {
+    "message": "All changes saved"
+  },
+  "unsavedChanges": {
+    "message": "Unsaved changes"
+  },
+  "saving": {
+    "message": "Saving…"
+  },
+  "settingsSaved": {
+    "message": "Settings saved"
+  },
+  "modePill": {
+    "message": "Mode: {MODE}"
+  },
+  "restoreConfirm": {
+    "message": "Restore default settings? You still need to click Save settings."
+  },
+  "exportDirty": {
+    "message": "Save your changes before exporting"
+  },
+  "exportDone": {
+    "message": "Settings exported"
+  },
+  "importTooLarge": {
+    "message": "File too large (max 1 MB)"
+  },
+  "importBadJson": {
+    "message": "Cannot parse the JSON file"
+  },
+  "importInvalid": {
+    "message": "Not a valid Auto Switch settings file"
+  },
+  "importLoaded": {
+    "message": "Settings loaded. Click Save settings to apply."
+  },
+  "importFailed": {
+    "message": "Import failed: {MESSAGE}"
+  },
+  "defaultsLoaded": {
+    "message": "Defaults loaded. Click Save settings to apply."
+  },
+  "discarded": {
+    "message": "Unsaved changes discarded"
+  },
+  "ruleAdded": {
+    "message": "Address added"
+  },
+  "ruleInvalid": {
+    "message": "Enter a valid address, e.g. *.github.com"
+  },
+  "ruleDuplicate": {
+    "message": "This address already exists"
+  },
+  "ruleDeleted": {
+    "message": "Address deleted"
+  },
+  "rulesCleared": {
+    "message": "List cleared"
+  },
+  "rulePinned": {
+    "message": "Pinned, it will not be moved automatically"
+  },
+  "ruleUnpinned": {
+    "message": "Unpinned"
+  },
+  "selectProfileHint": {
+    "message": "Select or create a proxy profile."
+  },
+  "editorTitle": {
+    "message": "Edit profile"
+  },
+  "setActiveButton": {
+    "message": "Set as current"
+  },
+  "activeButton": {
+    "message": "In use"
+  },
+  "deleteProfileButton": {
+    "message": "Delete"
+  },
+  "subtitleActive": {
+    "message": "This profile is current; after saving it is used by proxy and auto modes."
+  },
+  "subtitleInactive": {
+    "message": "After saving you can switch to this profile from the popup."
+  },
+  "fieldName": {
+    "message": "Profile name"
+  },
+  "fieldScheme": {
+    "message": "Protocol"
+  },
+  "fieldHost": {
+    "message": "Server address"
+  },
+  "fieldPort": {
+    "message": "Port"
+  },
+  "fieldUsername": {
+    "message": "Username"
+  },
+  "fieldPassword": {
+    "message": "Password"
+  },
+  "fieldBypass": {
+    "message": "Addresses without proxy"
+  },
+  "bypassHelp": {
+    "message": "One per line. Supports Chrome bypass patterns such as localhost, 127.0.0.1, *.local. Leave empty to proxy everything."
+  },
+  "optional": {
+    "message": "optional"
+  },
+  "showPassword": {
+    "message": "Show"
+  },
+  "hidePassword": {
+    "message": "Hide"
+  },
+  "schemeHttpHelp": {
+    "message": "Most common protocol, also works for HTTPS sites."
+  },
+  "schemeHttpsHelp": {
+    "message": "Connects to the proxy server over TLS."
+  },
+  "schemeSocks4Help": {
+    "message": "IPv4 and TCP only."
+  },
+  "schemeSocks5Help": {
+    "message": "TCP with remote hostname resolution."
+  },
+  "newProfileName": {
+    "message": "New proxy {NUMBER}"
+  },
+  "unnamedProfile": {
+    "message": "Unnamed proxy"
+  },
+  "deleteProfileConfirm": {
+    "message": "Delete proxy profile \"{NAME}\"?"
+  },
+  "keepOneProfile": {
+    "message": "Keep at least one proxy profile"
+  },
+  "maxProfiles": {
+    "message": "At most {MAX} proxy profiles are allowed"
+  },
+  "profileInvalid": {
+    "message": "Fix profile \"{NAME}\" first"
+  },
+  "moveToProxyTitle": {
+    "message": "Click to move into the proxy list"
+  },
+  "moveToDirectTitle": {
+    "message": "Click to move into the direct list"
+  },
+  "ruleMovedProxy": {
+    "message": "Moved to the proxy list"
+  },
+  "ruleMovedDirect": {
+    "message": "Moved to the direct list"
+  },
+  "profileDeleted": {
+    "message": "Profile deleted. Save to apply."
+  },
+  "activeProfileSet": {
+    "message": "\"{NAME}\" is now current. Save to apply."
+  },
+  "readStateFailed": {
+    "message": "Failed to read state"
+  },
+  "backgroundUnavailable": {
+    "message": "Cannot reach the extension background. Reload the extension."
+  },
+  "backgroundNoResponse": {
+    "message": "The extension background did not respond"
+  },
+  "actionFailed": {
+    "message": "Action failed"
+  },
+  "errInvalidMode": {
+    "message": "Invalid mode"
+  },
+  "errProfileMissing": {
+    "message": "Proxy profile not found"
+  },
+  "errNoProfile": {
+    "message": "No proxy profile available"
+  },
+  "errPatternInvalid": {
+    "message": "Invalid address. Use *.example.com or example.com"
+  },
+  "errRuleExists": {
+    "message": "Address \"{PATTERN}\" already exists"
+  },
+  "errRuleLimit": {
+    "message": "At most {MAX} address rules are allowed"
+  },
+  "errRuleMissing": {
+    "message": "Rule not found"
+  },
+  "errRouteInvalid": {
+    "message": "Invalid route"
+  },
+  "errUnknownAction": {
+    "message": "Unknown action"
+  }
+}
