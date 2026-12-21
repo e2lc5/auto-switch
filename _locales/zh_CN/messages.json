@@ -14,6 +14,39 @@
   "allProxied": {
     "message": "全部走代理"
   },
+  "proxyWarningTitle": {
+    "message": "代理设置未生效"
+  },
+  "proxyWarningDesc": {
+    "message": "Chrome 代理控制权：{CONTROL}。可能被其他扩展或系统策略接管，本扩展的地址规则不会生效。"
+  },
+  "routeTestLabel": {
+    "message": "路由自检"
+  },
+  "routeTestHint": {
+    "message": "输入域名，查看当前规则与 Chrome 实际状态"
+  },
+  "routeTestPlaceholder": {
+    "message": "x.com"
+  },
+  "routeTestRun": {
+    "message": "检测"
+  },
+  "routeTestResult": {
+    "message": "PAC 返回：{RESULT}"
+  },
+  "routeTestChrome": {
+    "message": "Chrome：{CONTROL} · {MODE}"
+  },
+  "routeTestNotAuto": {
+    "message": "当前模式不是「自动」，地址名单不会参与分流。"
+  },
+  "routeTestPacError": {
+    "message": "PAC 生成失败：{MESSAGE}"
+  },
+  "rulesInactiveHint": {
+    "message": "已保存；地址名单仅在「自动」模式下生效"
+  },
   "badgeDirect": {
     "message": "Auto Switch · 直连模式"
   },
@@ -299,6 +332,9 @@
   "rulePinned": {
     "message": "已固定，不会被自动迁移"
   },
+  "ruleLockedBlocked": {
+    "message": "已固定，需先取消固定才能移动"
+  },
   "ruleUnpinned": {
     "message": "已取消固定"
   },
@@ -313,6 +349,21 @@
   },
   "activeButton": {
     "message": "当前使用中"
+  },
+  "testButton": {
+    "message": "测试"
+  },
+  "testRunning": {
+    "message": "测试中…"
+  },
+  "testOk": {
+    "message": "可用 · {MS} ms"
+  },
+  "testFail": {
+    "message": "不可用"
+  },
+  "testFailDetail": {
+    "message": "不可用：{MESSAGE}"
   },
   "deleteProfileButton": {
     "message": "删除"

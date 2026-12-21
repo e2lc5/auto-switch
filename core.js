@@ -45,6 +45,7 @@ export const MESSAGE_TYPES = Object.freeze({
   CLEAR_RULES: 'CLEAR_RULES',
   SET_RULE_ROUTE: 'SET_RULE_ROUTE',
   TOGGLE_RULE_LOCK: 'TOGGLE_RULE_LOCK',
+  TEST_PROFILE: 'TEST_PROFILE',
 });
 
 const ENGLISH_UI = (() => {
@@ -83,7 +84,7 @@ export function createDefaultProfile(overrides = {}) {
     name: L('默认代理', 'Default proxy'),
     scheme: 'http',
     host: '127.0.0.1',
-    port: 7890,
+    port: 10808,
     username: '',
     password: '',
     bypassList: [...DEFAULT_BYPASS_LIST],
@@ -381,7 +382,7 @@ export function normalizeConfig(raw) {
       name: name ? name.slice(0, LIMITS.MAX_NAME_LENGTH) : L(`代理 ${profiles.length + 1}`, `Proxy ${profiles.length + 1}`),
       scheme: PROXY_SCHEMES.includes(item.scheme) ? item.scheme : 'http',
       host: validHost ? host : '127.0.0.1',
-      port: validPort ? port : 7890,
+      port: validPort ? port : 10808,
       username: typeof item.username === 'string' ? item.username.slice(0, LIMITS.MAX_CREDENTIAL_LENGTH) : '',
       password: typeof item.password === 'string' ? item.password.slice(0, LIMITS.MAX_CREDENTIAL_LENGTH) : '',
       bypassList: Array.isArray(item.bypassList)
@@ -633,8 +634,36 @@ export function buildPacScript(config) {
   ].join('\n');
 }
 
-export function normalizeRuntime(raw) {
-  const defaults = createEmptyRuntime();
+/**
+ * 在本地执行 PAC，用于界面自检：输入域名即可看到 Chrome 会怎么走。
+ */
+export function runPacForHost(pacScript, host) {
+  if (!pacScript || !host) return '';
+  const target = String(host)
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .split(/[/?#]/)[0]
+    .replace(/:\d+$/, '');
+  if (!target) return '';
+
+  const shExpMatch = (value, pattern) => {
+    const escaped = String(pattern)
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.');
+    return new RegExp(`^${escaped}$`).test(String(value));
+  };
+
+  try {
+    const find = new Function('shExpMatch', `${pacScript}\nreturn FindProxyForURL;`)(shExpMatch);
+    return String(find(`http://${target}/`, target));
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeRuntime(raw) {  const defaults = createEmptyRuntime();
   if (!raw || typeof raw !== 'object') return defaults;
 
   const pending = Number(raw.pending);

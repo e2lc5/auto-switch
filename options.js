@@ -7,8 +7,10 @@ import {
   createDefaultConfig,
   createDefaultProfile,
   createId,
+  buildPacScript,
   normalizeBypassList,
   normalizePattern,
+  runPacForHost,
   sanitizeSettingsDraft,
   validateSettingsDraft,
 } from './core.js';
@@ -24,6 +26,8 @@ const SCHEME_HELP_KEYS = Object.freeze({
 const SERVER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2.2"></rect><rect x="3.5" y="13" width="17" height="7" rx="2.2"></rect><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"></path></svg>';
 const PIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v4"></path><path d="M9.6 3.5h4.8l-.6 4.3 2.8 3.1a1 1 0 0 1-.7 1.7H8.1a1 1 0 0 1-.7-1.7l2.8-3.1-.6-4.3Z"></path></svg>';
 const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M9.5 4.5h5"></path><path d="M6.5 7l.8 12.2a1.8 1.8 0 0 0 1.8 1.7h5.8a1.8 1.8 0 0 0 1.8-1.7L17.5 7"></path><path d="M10.5 11v6M13.5 11v6"></path></svg>';
+const MOVE_RIGHT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15"></path><path d="m13.5 6.5 5.5 5.5-5.5 5.5"></path></svg>';
+const MOVE_LEFT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5"></path><path d="m10.5 6.5-5.5 5.5 5.5 5.5"></path></svg>';
 
 const EDITOR_TEMPLATE = `
   <div class="editor-head">
@@ -35,8 +39,10 @@ const EDITOR_TEMPLATE = `
       <p class="editor-subtitle" data-role="subtitle"></p>
     </div>
     <div class="editor-head-actions">
+      <button class="chip-button" type="button" data-action="test">${t('testButton')}</button>
       <button class="chip-button" type="button" data-action="set-active"></button>
       <button class="danger-ghost-button compact" type="button" data-action="delete">${t('deleteProfileButton')}</button>
+      <span class="test-result" data-role="test-result" aria-live="polite"></span>
     </div>
   </div>
   <div class="form-grid">
@@ -63,7 +69,7 @@ const EDITOR_TEMPLATE = `
     </div>
     <div class="form-field port">
       <label for="profile-port">${t('fieldPort')}</label>
-      <input id="profile-port" data-field="port" type="number" min="${LIMITS.MIN_PORT}" max="${LIMITS.MAX_PORT}" step="1" inputmode="numeric" placeholder="7890">
+      <input id="profile-port" data-field="port" type="number" min="${LIMITS.MIN_PORT}" max="${LIMITS.MAX_PORT}" step="1" inputmode="numeric" placeholder="10808">
       <p class="field-error" data-error-for="port"></p>
     </div>
     <div class="form-field username">
@@ -97,6 +103,9 @@ const els = {
   defaultRoute: document.getElementById('default-route'),
   autoTimeout: document.getElementById('auto-timeout'),
   timeoutError: document.getElementById('timeout-error'),
+  routeTestInput: document.getElementById('route-test-input'),
+  routeTestRun: document.getElementById('route-test-run'),
+  routeTestResult: document.getElementById('route-test-result'),
   exportConfig: document.getElementById('export-config'),
   importConfig: document.getElementById('import-config'),
   importFile: document.getElementById('import-file'),
@@ -220,8 +229,60 @@ async function fetchState() {
   return response.state;
 }
 
-function modeLabel(mode) {
-  const key = mode === MODES.PROXY ? 'modeProxy' : mode === MODES.AUTO ? 'modeAuto' : 'modeDirect';
+async function sendMessage(message) {
+  try {
+    return await chrome.runtime.sendMessage(message);
+  } catch {
+    throw new Error(t('backgroundUnavailable'));
+  }
+}
+
+/**
+ * 测试当前表单里的代理是否可达（未保存的改动也会一起测试）。
+ */
+async function runProxyTest() {
+  const selected = getSelectedProfile();
+  if (!selected || !editorEls || busy) return;
+
+  const button = editorEls.test;
+  const output = editorEls.testResult;
+
+  button.disabled = true;
+  button.textContent = t('testRunning');
+  output.className = 'test-result';
+  output.textContent = '';
+  output.removeAttribute('title');
+
+  try {
+    const response = await sendMessage({
+      type: MESSAGE_TYPES.TEST_PROFILE,
+      profile: {
+        ...selected,
+        bypassList: [...(selected.bypassList || [])],
+      },
+    });
+    if (!response?.ok) throw new Error(response?.error || t('actionFailed'));
+
+    const result = response.result || {};
+    if (result.ok) {
+      output.textContent = t('testOk').replace('{MS}', String(result.latencyMs));
+      output.classList.add('ok');
+    } else {
+      output.textContent = t('testFail');
+      output.classList.add('bad');
+      output.title = t('testFailDetail').replace('{MESSAGE}', result.error || 'unreachable');
+    }
+  } catch (error) {
+    output.textContent = t('testFail');
+    output.classList.add('bad');
+    output.title = error?.message || '';
+  } finally {
+    button.disabled = false;
+    button.textContent = t('testButton');
+  }
+}
+
+function modeLabel(mode) {  const key = mode === MODES.PROXY ? 'modeProxy' : mode === MODES.AUTO ? 'modeAuto' : 'modeDirect';
   return t(key);
 }
 
@@ -364,11 +425,19 @@ function renderDefaultRoute() {
 function buildRuleRow(rule, route) {
   const row = el('div', 'rule-row');
 
-  const pattern = el('button', 'rule-pattern', rule.pattern);
-  pattern.type = 'button';
-  pattern.title = t(route === ROUTES.DIRECT ? 'moveToProxyTitle' : 'moveToDirectTitle');
-  pattern.addEventListener('click', () => moveRule(rule));
-  row.append(pattern);
+  // 方向箭头放在最前面，明确表示点击后移动到哪一侧
+  const move = el('button', `rule-icon move${rule.locked ? ' blocked' : ''}`);
+  move.type = 'button';
+  move.innerHTML = route === ROUTES.DIRECT ? MOVE_RIGHT_ICON : MOVE_LEFT_ICON;
+  move.title = rule.locked
+    ? t('ruleLockedBlocked')
+    : t(route === ROUTES.DIRECT ? 'moveToProxyTitle' : 'moveToDirectTitle');
+  move.setAttribute('aria-label', move.title);
+  move.disabled = Boolean(rule.locked);
+  move.addEventListener('click', () => moveRule(rule));
+  row.append(move);
+
+  row.append(el('span', 'rule-pattern', rule.pattern));
 
   if (rule.auto) row.append(el('span', 'rule-tag', t('tagAuto')));
 
@@ -432,9 +501,64 @@ function renderRulePanels() {
 function renderAutoSettings() {
   if (!draft) return;
   els.autoTimeout.value = draft.auto?.timeoutSec ?? '';
+  if (!els.routeTestInput.value) {
+    const firstProxy = draft.auto.rules.find((rule) => rule.route === ROUTES.PROXY);
+    els.routeTestInput.value = firstProxy ? firstProxy.pattern.replace(/^\*\./, '') : 'x.com';
+  }
   renderDefaultRoute();
   renderTimeoutError();
   renderRulePanels();
+}
+
+/**
+ * 路由自检：用当前草稿配置生成 PAC 并在本地求值，
+ * 同时显示 Chrome 侧真实控制权，便于判断规则为什么没生效。
+ */
+async function runRouteTest() {
+  if (!draft) return;
+  const host = els.routeTestInput.value.trim();
+  if (!host) {
+    els.routeTestResult.textContent = t('routeTestPlaceholder');
+    els.routeTestResult.classList.add('bad');
+    return;
+  }
+
+  let pac = '';
+  let pacError = '';
+  try {
+    pac = buildPacScript({
+      profiles: draft.profiles,
+      activeProfileId: draft.activeProfileId,
+      auto: draft.auto,
+    });
+  } catch (error) {
+    pacError = error?.message || t('actionFailed');
+  }
+
+  const result = pac ? runPacForHost(pac, host) : '';
+  let control = 'unknown';
+  let appliedMode = 'unknown';
+  try {
+    const info = await chrome.proxy.settings.get({ incognito: false });
+    control = info.levelOfControl || 'unknown';
+    appliedMode = info.value?.mode || 'unknown';
+  } catch {}
+
+  const lines = [];
+  if (persistedMode !== MODES.AUTO) {
+    lines.push(t('routeTestNotAuto'));
+  }
+  if (pacError) {
+    lines.push(t('routeTestPacError').replace('{MESSAGE}', pacError));
+  } else {
+    lines.push(t('routeTestResult').replace('{RESULT}', result || 'DIRECT'));
+  }
+  lines.push(t('routeTestChrome')
+    .replace('{CONTROL}', control)
+    .replace('{MODE}', appliedMode));
+
+  els.routeTestResult.textContent = lines.join('\n');
+  els.routeTestResult.classList.toggle('bad', Boolean(pacError) || persistedMode !== MODES.AUTO || result === 'DIRECT');
 }
 
 function renderEditor() {
@@ -462,6 +586,8 @@ function renderEditor() {
     subtitle: query('[data-role="subtitle"]'),
     activeBadge: query('[data-role="active-badge"]'),
     setActive: query('[data-action="set-active"]'),
+    test: query('[data-action="test"]'),
+    testResult: query('[data-role="test-result"]'),
     deleteButton: query('[data-action="delete"]'),
     togglePassword: query('[data-action="toggle-password"]'),
   };
@@ -509,6 +635,7 @@ function renderEditor() {
   });
 
   editorEls.setActive.addEventListener('click', setActiveProfileInDraft);
+  editorEls.test.addEventListener('click', runProxyTest);
   editorEls.deleteButton.addEventListener('click', deleteSelectedProfile);
   editorEls.togglePassword.addEventListener('click', () => {
     const reveal = editorEls.password.type === 'password';
@@ -598,6 +725,10 @@ function addProfile() {
 }
 
 function moveRule(rule) {
+  if (rule.locked) {
+    showToast(t('ruleLockedBlocked'));
+    return;
+  }
   rule.route = rule.route === ROUTES.PROXY ? ROUTES.DIRECT : ROUTES.PROXY;
   rule.locked = true;
   rule.auto = false;
@@ -789,7 +920,11 @@ async function saveChanges() {
     }
     validationErrors = null;
     renderAll();
-    showToast(t('settingsSaved'));
+    showToast(
+      persistedMode !== MODES.AUTO && draft.auto.rules.length
+        ? t('rulesInactiveHint')
+        : t('settingsSaved'),
+    );
   } catch (error) {
     showToast(error?.message || t('actionFailed'));
   } finally {
@@ -941,6 +1076,16 @@ function bindStaticEvents() {
   });
   els.importFile.addEventListener('change', handleImportFile);
   els.restoreDefaults.addEventListener('click', restoreDefaults);
+
+  els.routeTestRun.addEventListener('click', () => {
+    runRouteTest().catch(() => {});
+  });
+  els.routeTestInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      runRouteTest().catch(() => {});
+    }
+  });
 
   els.autoTimeout.addEventListener('input', () => {
     if (!draft) return;

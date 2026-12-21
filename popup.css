@@ -479,6 +479,29 @@ button {
   gap: 7px;
 }
 
+.proxy-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+}
+
+.proxy-warning-title {
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.proxy-warning-desc {
+  color: #991b1b;
+  font-size: 10.5px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
 .stat {
   display: flex;
   flex-direction: column;

@@ -10,6 +10,7 @@ import {
   findRuleForHost,
   getActiveProfile,
   getRequestHost,
+  hasErrors,
   isLocalHost,
   normalizeConfig,
   normalizePattern,
@@ -17,6 +18,7 @@ import {
   resolveRoute,
   sanitizeSettingsDraft,
   toBaseDomain,
+  validateProfile,
   validateSettingsDraft,
 } from './core.js';
 
@@ -131,6 +133,20 @@ function updateBadge(config) {
 
 async function setChromeProxy(proxyConfig) {
   await chrome.proxy.settings.set({ value: proxyConfig, scope: 'regular' });
+}
+
+/**
+ * 读取 Chrome 侧真实的代理控制权：若被其他扩展或系统策略接管，
+ * 本扩展写入的 PAC 不会生效，界面需要提示用户。
+ */
+async function getProxyStatus() {
+  try {
+    const { levelOfControl, value } = await chrome.proxy.settings.get({ incognito: false });
+    return { levelOfControl: levelOfControl || 'unknown', mode: value?.mode || 'unknown' };
+  } catch (error) {
+    console.error('[Auto Switch] 读取代理控制权失败', error);
+    return { levelOfControl: 'unknown', mode: 'unknown' };
+  }
 }
 
 async function applyProxy(config) {
@@ -414,6 +430,70 @@ async function getState() {
   return buildState(config, await readRuntime());
 }
 
+const TEST_TARGETS = Object.freeze([
+  'http://www.gstatic.com/generate_204',
+  'https://www.gstatic.com/generate_204',
+]);
+const TEST_TIMEOUT_MS = 6000;
+
+async function fetchWithTimeout(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 测试代理可达性：临时把 Chrome 代理指向待测配置，请求一个轻量探测地址，
+ * 无论成功失败都会恢复原来的代理设置。
+ */
+async function testProfile(rawProfile) {
+  const profile = {
+    ...rawProfile,
+    name: String(rawProfile?.name || '').trim() || 'test',
+    bypassList: [],
+  };
+  const errors = validateProfile(profile);
+  if (hasErrors(errors)) throw userError(Object.values(errors)[0]);
+
+  const config = await readConfig();
+  let applied = false;
+  let lastError = 'unreachable';
+
+  try {
+    await setChromeProxy(buildProxyConfig(MODES.PROXY, profile));
+    applied = true;
+
+    for (const target of TEST_TARGETS) {
+      const started = Date.now();
+      try {
+        await fetchWithTimeout(target, TEST_TIMEOUT_MS);
+        return { ok: true, latencyMs: Date.now() - started, target };
+      } catch (error) {
+        lastError = error?.name === 'AbortError' ? 'timeout' : (error?.message || 'failed');
+      }
+    }
+
+    return { ok: false, error: lastError };
+  } finally {
+    if (applied) {
+      try {
+        await applyProxy(config);
+      } catch (error) {
+        console.error('[Auto Switch] 测试后恢复代理设置失败', error);
+      }
+    }
+  }
+}
+
 async function handleMessage(message) {
   switch (message.type) {
     case MESSAGE_TYPES.GET_STATE:
@@ -434,6 +514,8 @@ async function handleMessage(message) {
       return { state: await setRuleRoute(message) };
     case MESSAGE_TYPES.TOGGLE_RULE_LOCK:
       return { state: await toggleRuleLock(message) };
+    case MESSAGE_TYPES.TEST_PROFILE:
+      return { result: await testProfile(message.profile) };
     default:
       throw userError(tr('errUnknownAction', '未知操作'));
   }
@@ -457,7 +539,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   run(() => handleMessage(message))
-    .then((result) => {
+    .then(async (result) => {
+      if (result?.state) {
+        result.state.proxy = await getProxyStatus();
+      }
       sendResponse({ ok: true, ...result });
     })
     .catch((error) => {

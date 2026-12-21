@@ -14,6 +14,39 @@
   "allProxied": {
     "message": "Proxy all"
   },
+  "proxyWarningTitle": {
+    "message": "Proxy settings not applied"
+  },
+  "proxyWarningDesc": {
+    "message": "Chrome proxy control: {CONTROL}. Another extension or policy may own it, so these address rules have no effect."
+  },
+  "routeTestLabel": {
+    "message": "Route self-check"
+  },
+  "routeTestHint": {
+    "message": "Enter a domain to see the rule result and Chrome's actual state"
+  },
+  "routeTestPlaceholder": {
+    "message": "x.com"
+  },
+  "routeTestRun": {
+    "message": "Check"
+  },
+  "routeTestResult": {
+    "message": "PAC result: {RESULT}"
+  },
+  "routeTestChrome": {
+    "message": "Chrome: {CONTROL} · {MODE}"
+  },
+  "routeTestNotAuto": {
+    "message": "Current mode is not Auto, so the address lists are not used."
+  },
+  "routeTestPacError": {
+    "message": "Cannot build PAC: {MESSAGE}"
+  },
+  "rulesInactiveHint": {
+    "message": "Saved. Address lists only apply in Auto mode"
+  },
   "badgeDirect": {
     "message": "Auto Switch · Direct"
   },
@@ -299,6 +332,9 @@
   "rulePinned": {
     "message": "Pinned, it will not be moved automatically"
   },
+  "ruleLockedBlocked": {
+    "message": "Pinned: unpin before moving"
+  },
   "ruleUnpinned": {
     "message": "Unpinned"
   },
@@ -313,6 +349,21 @@
   },
   "activeButton": {
     "message": "In use"
+  },
+  "testButton": {
+    "message": "Test"
+  },
+  "testRunning": {
+    "message": "Testing…"
+  },
+  "testOk": {
+    "message": "Reachable · {MS} ms"
+  },
+  "testFail": {
+    "message": "Unreachable"
+  },
+  "testFailDetail": {
+    "message": "Unreachable: {MESSAGE}"
   },
   "deleteProfileButton": {
     "message": "Delete"

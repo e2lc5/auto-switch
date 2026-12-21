@@ -470,6 +470,7 @@ button {
 .editor-head-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -750,6 +751,80 @@ textarea.invalid {
   gap: 14px;
 }
 
+.test-result {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.test-result.ok {
+  color: var(--direct);
+}
+
+.test-result.bad {
+  color: var(--danger);
+}
+
+.route-test {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.route-test-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.route-test-head .input-label {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.route-test-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.route-test-row {
+  display: flex;
+  gap: 7px;
+}
+
+.route-test-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 12px;
+}
+
+.route-test-row .chip-button {
+  flex: 0 0 auto;
+  height: 34px;
+}
+
+.route-test-result {
+  margin: 0;
+  color: var(--muted);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.route-test-result.bad {
+  color: var(--danger);
+}
+
 .rule-panel {
   display: flex;
   flex-direction: column;
@@ -879,7 +954,7 @@ textarea.invalid {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 5px 6px 5px 9px;
+  padding: 4px 6px 4px 4px;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -888,23 +963,14 @@ textarea.invalid {
 .rule-pattern {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0;
+  padding: 0 2px;
   overflow: hidden;
   color: var(--ink);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   font-size: 12px;
   font-weight: 600;
-  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.rule-pattern:hover {
-  color: var(--panel-color);
-  text-decoration: underline;
 }
 
 .rule-tag {
@@ -952,6 +1018,24 @@ textarea.invalid {
 .rule-icon.pinned {
   color: var(--panel-color);
   background: var(--panel-soft);
+}
+
+.rule-icon.move {
+  flex: 0 0 auto;
+  color: var(--panel-color);
+  background: var(--panel-soft);
+}
+
+.rule-icon.move:hover {
+  background: color-mix(in srgb, var(--panel-color) 18%, #fff);
+}
+
+.rule-icon.move:disabled,
+.rule-icon.move.blocked {
+  color: var(--faint);
+  cursor: not-allowed;
+  background: transparent;
+  opacity: 0.45;
 }
 
 .rule-icon.danger:hover {

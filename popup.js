@@ -146,6 +146,16 @@ function renderStatus() {
   top.append(pill, el('span', 'status-mode', t(`mode${mode.charAt(0).toUpperCase()}${mode.slice(1)}`)));
   card.append(top);
 
+  const control = state.current.proxy?.levelOfControl;
+  if (control && control !== 'controlled_by_this_extension') {
+    const warn = el('div', 'proxy-warning');
+    warn.append(
+      el('strong', 'proxy-warning-title', t('proxyWarningTitle')),
+      el('span', 'proxy-warning-desc', t('proxyWarningDesc').replace('{CONTROL}', control)),
+    );
+    card.append(warn);
+  }
+
   if (mode === MODES.DIRECT) {
     const main = el('div', 'status-main');
     main.append(iconBubble('globe'), buildCopy(t('directTitle'), t('directDesc')));
