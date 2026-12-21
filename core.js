@@ -164,12 +164,13 @@ export function normalizePattern(input) {
 export function patternMatchesHost(pattern, host) {
   if (!pattern || !host) return false;
   const target = String(host).trim().toLowerCase().replace(/\.$/, '');
-  if (!target) return false;
-  if (pattern.startsWith('*.')) {
-    const base = pattern.slice(2);
+  const rule = String(pattern).trim().toLowerCase();
+  if (!target || !rule) return false;
+  if (rule.startsWith('*.')) {
+    const base = rule.slice(2);
     return target === base || target.endsWith(`.${base}`);
   }
-  return target === pattern;
+  return target === rule;
 }
 
 export function isLocalHost(host) {
@@ -592,17 +593,22 @@ export function buildPacScript(config) {
   if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
 
   const rules = [...(config.auto?.rules || [])]
-    .map((rule) => ({
-      h: rule.pattern.startsWith('*.') ? rule.pattern.slice(2) : rule.pattern,
-      w: rule.pattern.startsWith('*.'),
-      r: rule.route,
-    }))
+    .map((rule) => {
+      // PAC 里 host 统一小写，规则也必须是 JSON 字符串，大小写要一致
+      const pattern = String(rule.pattern || '').trim().toLowerCase();
+      return {
+        h: pattern.startsWith('*.') ? pattern.slice(2) : pattern,
+        w: pattern.startsWith('*.'),
+        r: rule.route,
+      };
+    })
+    .filter((rule) => rule.h)
     .sort((a, b) => {
       if (a.w !== b.w) return a.w ? 1 : -1;
       return b.h.length - a.h.length;
     });
 
-  const bypass = normalizeBypassList(profile.bypassList);
+  const bypass = normalizeBypassList(profile.bypassList).map((item) => item.toLowerCase());
   const defaultRoute = config.auto?.defaultRoute === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
 
   return [
@@ -635,9 +641,26 @@ export function buildPacScript(config) {
 }
 
 /**
- * 在本地执行 PAC，用于界面自检：输入域名即可看到 Chrome 会怎么走。
+ * 判断域名是否命中绕过列表（与 PAC 里的 shExpMatch 语义一致）。
  */
-export function runPacForHost(pacScript, host) {
+export function findBypassMatch(bypassList, host) {
+  const target = String(host || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!target || !Array.isArray(bypassList)) return '';
+  for (const raw of bypassList) {
+    const pattern = String(raw || '').trim().toLowerCase();
+    if (!pattern) continue;
+    const escaped = pattern
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.');
+    if (new RegExp(`^${escaped}$`).test(target)) return pattern;
+  }
+  return '';
+}
+
+/**
+ * 在本地执行 PAC，用于界面自检：输入域名即可看到 Chrome 会怎么走。
+ */export function runPacForHost(pacScript, host) {
   if (!pacScript || !host) return '';
   const target = String(host)
     .trim()

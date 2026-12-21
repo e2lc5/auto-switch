@@ -41,6 +41,27 @@
   "routeTestNotAuto": {
     "message": "Current mode is not Auto, so the address lists are not used."
   },
+  "routeTestMatch": {
+    "message": "Matched rule: {PATTERN} → {ROUTE}"
+  },
+  "routeTestNoMatch": {
+    "message": "No rule matched, using default route: {ROUTE}"
+  },
+  "routeTestLists": {
+    "message": "Lists: {DIRECT} direct · {PROXY} proxy"
+  },
+  "routeTestBypass": {
+    "message": "Bypass list matched: {PATTERN} → direct"
+  },
+  "routeTestExpect": {
+    "message": "Rule result: {ROUTE}"
+  },
+  "routeTestEmpty": {
+    "message": "PAC result: empty (PAC failed to run)"
+  },
+  "routeTestMismatch": {
+    "message": "PAC disagrees with the rules; please report these lines"
+  },
   "routeTestPacError": {
     "message": "Cannot build PAC: {MESSAGE}"
   },

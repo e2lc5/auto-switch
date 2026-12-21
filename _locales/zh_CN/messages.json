@@ -41,6 +41,27 @@
   "routeTestNotAuto": {
     "message": "当前模式不是「自动」，地址名单不会参与分流。"
   },
+  "routeTestMatch": {
+    "message": "命中规则：{PATTERN} → {ROUTE}"
+  },
+  "routeTestNoMatch": {
+    "message": "未命中任何规则，使用默认通道：{ROUTE}"
+  },
+  "routeTestLists": {
+    "message": "名单：直连 {DIRECT} 条 · 代理 {PROXY} 条"
+  },
+  "routeTestBypass": {
+    "message": "绕过列表命中：{PATTERN} → 直连"
+  },
+  "routeTestExpect": {
+    "message": "规则判断：{ROUTE}"
+  },
+  "routeTestEmpty": {
+    "message": "PAC 返回：空（PAC 脚本执行失败）"
+  },
+  "routeTestMismatch": {
+    "message": "⚠ PAC 判断与规则不一致，请把这几行反馈给开发者"
+  },
   "routeTestPacError": {
     "message": "PAC 生成失败：{MESSAGE}"
   },

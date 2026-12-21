@@ -8,6 +8,8 @@ import {
   createDefaultProfile,
   createId,
   buildPacScript,
+  findBypassMatch,
+  findRuleForHost,
   normalizeBypassList,
   normalizePattern,
   runPacForHost,
@@ -545,20 +547,51 @@ async function runRouteTest() {
   } catch {}
 
   const lines = [];
+  const matched = findRuleForHost(draft.auto.rules, host);
+  const route = matched ? matched.route : draft.auto.defaultRoute;
+  const routeLabel = route === ROUTES.PROXY ? t('modeProxy') : t('modeDirect');
+  const activeProfile = draft.profiles.find((profile) => profile.id === draft.activeProfileId);
+  const bypassHit = findBypassMatch(activeProfile?.bypassList, host);
+  const effective = bypassHit ? ROUTES.DIRECT : route;
+
   if (persistedMode !== MODES.AUTO) {
     lines.push(t('routeTestNotAuto'));
   }
+  lines.push(
+    matched
+      ? t('routeTestMatch').replace('{PATTERN}', matched.pattern).replace('{ROUTE}', routeLabel)
+      : t('routeTestNoMatch').replace('{ROUTE}', routeLabel),
+  );
+  if (bypassHit) {
+    lines.push(t('routeTestBypass').replace('{PATTERN}', bypassHit));
+  }
+  lines.push(t('routeTestExpect')
+    .replace('{ROUTE}', effective === ROUTES.PROXY ? t('modeProxy') : t('modeDirect')));
+
   if (pacError) {
     lines.push(t('routeTestPacError').replace('{MESSAGE}', pacError));
+  } else if (!result) {
+    lines.push(t('routeTestEmpty'));
   } else {
-    lines.push(t('routeTestResult').replace('{RESULT}', result || 'DIRECT'));
+    lines.push(t('routeTestResult').replace('{RESULT}', result));
+    const pacProxy = !result.toUpperCase().startsWith('DIRECT');
+    if (pacProxy !== (effective === ROUTES.PROXY)) {
+      lines.push(t('routeTestMismatch'));
+    }
   }
+
+  lines.push(t('routeTestLists')
+    .replace('{DIRECT}', String(draft.auto.rules.filter((rule) => rule.route === ROUTES.DIRECT).length))
+    .replace('{PROXY}', String(draft.auto.rules.filter((rule) => rule.route === ROUTES.PROXY).length)));
   lines.push(t('routeTestChrome')
     .replace('{CONTROL}', control)
     .replace('{MODE}', appliedMode));
 
   els.routeTestResult.textContent = lines.join('\n');
-  els.routeTestResult.classList.toggle('bad', Boolean(pacError) || persistedMode !== MODES.AUTO || result === 'DIRECT');
+  els.routeTestResult.classList.toggle(
+    'bad',
+    Boolean(pacError) || persistedMode !== MODES.AUTO || effective === ROUTES.DIRECT,
+  );
 }
 
 function renderEditor() {
