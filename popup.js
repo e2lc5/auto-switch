@@ -1,22 +1,14 @@
-import { MESSAGE_TYPES, MODES, ROUTES, getActiveProfile } from './core.js';
+import { MESSAGE_TYPES, MODES } from './core.js';
 import { applyI18n, t } from './i18n.js';
 
-const STATUS_ICONS = Object.freeze({
-  globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"></path></svg>',
-  server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2.2"></rect><rect x="3.5" y="13" width="17" height="7" rx="2.2"></rect><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"></path></svg>',
-  split: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h7.5l-2.4-2.4M20 17.5h-7.5l2.4 2.4"></path><circle cx="17.5" cy="6.5" r="3"></circle><circle cx="6.5" cy="17.5" r="3"></circle></svg>',
-  route: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v6a3 3 0 0 0 3 3h8"></path><path d="m13 11 3 3-3 3"></path></svg>',
-});
-
 const els = {
-  statusCard: document.getElementById('status-card'),
-  profileSelect: document.getElementById('profile-select'),
-  profileHint: document.getElementById('profile-hint'),
-  brandSub: document.getElementById('brand-sub'),
   modeButtons: Array.from(document.querySelectorAll('.mode-card')),
+  failList: document.getElementById('fail-list'),
+  failCount: document.getElementById('fail-count'),
+  clearFailures: document.getElementById('clear-failures'),
   openOptions: document.getElementById('open-options'),
   openOptionsFooter: document.getElementById('open-options-footer'),
-  editProfiles: document.getElementById('edit-profiles'),
+  brandSub: document.getElementById('brand-sub'),
   toast: document.getElementById('toast'),
 };
 
@@ -24,7 +16,6 @@ const state = {
   current: null,
   busy: false,
   refreshInFlight: false,
-  profileSignature: '',
   toastTimer: null,
 };
 
@@ -35,46 +26,13 @@ function el(tag, className, text) {
   return node;
 }
 
-function iconBubble(name) {
-  const bubble = el('span', 'status-icon');
-  bubble.innerHTML = STATUS_ICONS[name];
-  return bubble;
-}
-
-function buildCopy(title, description) {
-  const copy = el('div', 'status-copy');
-  copy.append(el('h2', 'status-title', title), el('p', 'status-desc', description));
-  return copy;
-}
-
-function buildEndpointRow(profile) {
-  const row = el('div', 'endpoint-row');
-  let host = profile.host || '';
-  if (host.includes(':') && !host.startsWith('[')) host = `[${host}]`;
-  row.append(el('span', 'endpoint-chip', `${profile.scheme.toUpperCase()} · ${host}:${profile.port}`));
-
-  const bypassCount = Array.isArray(profile.bypassList) ? profile.bypassList.length : 0;
-  row.append(el(
-    'span',
-    'bypass-note',
-    bypassCount ? t('bypassCount').replace('{COUNT}', String(bypassCount)) : t('allProxied'),
-  ));
-  return row;
-}
-
-function buildStat(label, value) {
-  const stat = el('div', 'stat');
-  stat.append(el('span', 'stat-label', label), el('span', 'stat-value', value));
-  return stat;
-}
-
 function showToast(message) {
   clearTimeout(state.toastTimer);
   els.toast.textContent = message;
   els.toast.classList.add('visible');
   state.toastTimer = setTimeout(() => {
     els.toast.classList.remove('visible');
-  }, 3000);
+  }, 2600);
 }
 
 async function send(message) {
@@ -94,7 +52,9 @@ function syncBusy() {
   for (const button of els.modeButtons) {
     button.disabled = disabled;
   }
-  els.profileSelect.disabled = disabled || !state.current?.config.profiles.length;
+  if (disabled) {
+    els.clearFailures.disabled = true;
+  }
 }
 
 function renderModes() {
@@ -104,119 +64,60 @@ function renderModes() {
   }
 }
 
-function renderProfileSelect() {
-  const config = state.current.config;
-  const signature = config.profiles
-    .map((profile) => [profile.id, profile.name, profile.scheme, profile.host, profile.port].join('|'))
-    .join('||') + `::${config.activeProfileId}`;
+function renderFailures() {
+  const current = state.current;
+  if (!current) return;
 
-  if (signature !== state.profileSignature) {
-    state.profileSignature = signature;
-    const options = config.profiles.map((profile) => {
-      const option = document.createElement('option');
-      option.value = profile.id;
-      option.textContent = `${profile.name} · ${profile.scheme.toUpperCase()} ${profile.host}:${profile.port}`;
-      return option;
+  const failures = current.runtime?.failures || [];
+  const mode = current.config.mode;
+
+  els.failCount.textContent = String(failures.length);
+  els.failCount.classList.toggle('active', failures.length > 0);
+  els.clearFailures.disabled = state.busy || failures.length === 0;
+
+  els.failList.replaceChildren();
+
+  if (!failures.length) {
+    els.failList.append(el('div', 'fail-empty', mode === MODES.AUTO ? t('failEmpty') : t('failNeedAuto')));
+    return;
+  }
+
+  for (const item of failures) {
+    const row = el('div', 'fail-row');
+
+    row.append(el(
+      'span',
+      `fail-kind ${item.kind === 'timeout' ? 'timeout' : 'reset'}`,
+      item.kind === 'timeout' ? t('failKindTimeout') : t('failKindReset'),
+    ));
+
+    const main = el('div', 'fail-main');
+    main.append(el('span', 'fail-pattern', item.pattern));
+    if (item.count > 1) main.append(el('span', 'fail-times', `×${item.count}`));
+    row.append(main);
+
+    const add = el('button', 'fail-add', t('failAdd'));
+    add.type = 'button';
+    add.disabled = state.busy;
+    add.title = t('failAddTitle');
+    add.addEventListener('click', async () => {
+      const ok = await performAction(
+        () => send({ type: MESSAGE_TYPES.ADD_RULE, pattern: item.pattern, route: 'proxy' }),
+        t('ruleAdded'),
+      );
+      // 规则已写入并重建 PAC，刷新出问题的页面让它立即走代理
+      if (ok) reloadTab(item.tabId);
     });
-    els.profileSelect.replaceChildren(...options);
+    row.append(add);
+
+    els.failList.append(row);
   }
-  els.profileSelect.value = config.activeProfileId;
-
-  if (config.mode === MODES.DIRECT) {
-    els.profileHint.textContent = t('profileHintDirect');
-  } else if (config.mode === MODES.PROXY) {
-    els.profileHint.textContent = t('profileHintProxy');
-  } else {
-    els.profileHint.textContent = t('profileHintAuto');
-  }
-}
-
-function renderStatus() {
-  const { config, runtime } = state.current;
-  const mode = config.mode;
-  const profile = getActiveProfile(config);
-  const card = els.statusCard;
-
-  card.dataset.mode = mode;
-  card.replaceChildren();
-
-  const top = el('div', 'status-top');
-  const pill = el('span', 'status-pill');
-  pill.append(el('span', 'status-dot'), document.createTextNode(t('statusCurrent')));
-  top.append(pill, el('span', 'status-mode', t(`mode${mode.charAt(0).toUpperCase()}${mode.slice(1)}`)));
-  card.append(top);
-
-  const control = state.current.proxy?.levelOfControl;
-  if (control && control !== 'controlled_by_this_extension') {
-    const warn = el('div', 'proxy-warning');
-    warn.append(
-      el('strong', 'proxy-warning-title', t('proxyWarningTitle')),
-      el('span', 'proxy-warning-desc', t('proxyWarningDesc').replace('{CONTROL}', control)),
-    );
-    card.append(warn);
-  }
-
-  if (mode === MODES.DIRECT) {
-    const main = el('div', 'status-main');
-    main.append(iconBubble('globe'), buildCopy(t('directTitle'), t('directDesc')));
-    card.append(main);
-    return;
-  }
-
-  if (mode === MODES.PROXY) {
-    const main = el('div', 'status-main');
-    main.append(iconBubble('server'), buildCopy(t('proxyTitle'), profile ? profile.name : t('proxyNoProfile')));
-    card.append(main);
-    if (profile) card.append(buildEndpointRow(profile));
-    return;
-  }
-
-  const rules = config.auto?.rules || [];
-  const directCount = rules.filter((rule) => rule.route === ROUTES.DIRECT).length;
-  const proxyCount = rules.length - directCount;
-  const learned = runtime?.learned?.[0];
-
-  const main = el('div', 'status-main');
-  main.append(iconBubble('split'), buildCopy(t('autoTitle'), t('autoDesc')));
-  card.append(main);
-
-  const stats = el('div', 'auto-stats');
-  stats.append(
-    buildStat(t('autoStatDirect'), `${directCount}`),
-    buildStat(t('autoStatProxy'), `${proxyCount}`),
-  );
-  card.append(stats);
-
-  const learnRow = el('div', 'learn-row');
-  const learnIcon = iconBubble('route');
-  learnIcon.classList.add('learn-icon');
-  learnRow.append(learnIcon);
-  learnRow.append(el(
-    'span',
-    learned ? 'learn-text learned' : 'learn-text',
-    learned
-      ? t('autoLastLearned').replace('{PATTERN}', learned.pattern)
-      : t('autoNoLearned'),
-  ));
-  card.append(learnRow);
-
-  const actions = el('div', 'status-actions');
-  actions.append(
-    el('span', 'auto-note', t('autoTimeoutNote').replace('{SEC}', String(config.auto?.timeoutSec ?? 10))),
-  );
-  const manage = el('button', 'soft-button');
-  manage.type = 'button';
-  manage.textContent = t('autoManage');
-  manage.addEventListener('click', () => openOptions('auto'));
-  actions.append(manage);
-  card.append(actions);
 }
 
 function render() {
   if (!state.current) return;
   renderModes();
-  renderProfileSelect();
-  renderStatus();
+  renderFailures();
   syncBusy();
 }
 
@@ -226,32 +127,45 @@ function applyState(nextState) {
   render();
 }
 
-async function refresh(options = {}) {
+async function refresh({ silent = true } = {}) {
   if (state.refreshInFlight) return;
   state.refreshInFlight = true;
   try {
     applyState(await send({ type: MESSAGE_TYPES.GET_STATE }));
   } catch (error) {
-    if (!options.silent) showToast(error.message);
+    if (!silent) showToast(error.message);
   } finally {
     state.refreshInFlight = false;
   }
 }
 
 async function performAction(action, successMessage) {
-  if (state.busy) return;
+  if (state.busy) return false;
   state.busy = true;
-  syncBusy();
+  render();
   try {
     applyState(await action());
     if (successMessage) showToast(successMessage);
+    return true;
   } catch (error) {
     showToast(error?.message || t('actionFailed'));
-    render();
+    return false;
   } finally {
     state.busy = false;
-    syncBusy();
+    render();
   }
+}
+
+/**
+ * 刷新记录失败的那个标签页，让新规则立即生效。
+ */
+function reloadTab(tabId) {
+  if (!Number.isInteger(tabId) || tabId < 0) return;
+  try {
+    chrome.tabs.reload(tabId, {}, () => {
+      void chrome.runtime.lastError;
+    });
+  } catch {}
 }
 
 for (const button of els.modeButtons) {
@@ -262,14 +176,13 @@ for (const button of els.modeButtons) {
   });
 }
 
-els.profileSelect.addEventListener('change', () => {
-  const profileId = els.profileSelect.value;
-  if (!state.current || state.busy || state.current.config.activeProfileId === profileId) return;
-  performAction(() => send({ type: MESSAGE_TYPES.SET_ACTIVE_PROFILE, profileId }));
+els.clearFailures.addEventListener('click', () => {
+  if (!state.current || state.busy) return;
+  performAction(() => send({ type: MESSAGE_TYPES.CLEAR_FAILURES }), t('failCleared'));
 });
 
-function openOptions(section) {
-  const url = chrome.runtime.getURL(`options.html${section ? `#${section}` : ''}`);
+function openOptions() {
+  const url = chrome.runtime.getURL('options.html#auto');
   if (chrome.tabs?.create) {
     chrome.tabs.create({ url }).catch(() => chrome.runtime.openOptionsPage());
   } else {
@@ -277,23 +190,20 @@ function openOptions(section) {
   }
 }
 
-els.openOptions.addEventListener('click', () => openOptions(''));
-els.openOptionsFooter.addEventListener('click', () => openOptions(''));
-els.editProfiles.addEventListener('click', () => openOptions('profiles'));
+els.openOptions.addEventListener('click', openOptions);
+els.openOptionsFooter.addEventListener('click', openOptions);
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refresh({ silent: true });
+  if (document.visibilityState === 'visible') refresh();
 });
 
-window.addEventListener('focus', () => refresh({ silent: true }));
+window.addEventListener('focus', () => refresh());
 
 setInterval(() => {
-  const current = state.current;
-  if (!current || state.refreshInFlight || state.busy) return;
-  if (current.config.mode !== MODES.AUTO) return;
-  refresh({ silent: true });
-}, 1000);
+  if (!state.current || state.refreshInFlight || state.busy) return;
+  refresh();
+}, 1500);
 
 applyI18n();
 els.brandSub.textContent = t('brandSub');
-refresh();
+refresh({ silent: false });

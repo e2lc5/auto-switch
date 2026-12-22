@@ -290,10 +290,10 @@ button {
 }
 
 .profiles-layout {
-  display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .profile-list-panel {
@@ -311,7 +311,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 548px;
+  max-height: 268px;
   padding-right: 2px;
   overflow-y: auto;
   scrollbar-color: #cbd5e1 transparent;
@@ -375,6 +375,56 @@ button {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+}
+
+.profile-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-test {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.profile-test:hover:not(:disabled) {
+  color: var(--proxy);
+  background: #eff6ff;
+  border-color: #c7d2fe;
+}
+
+.profile-test:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.profile-test-result {
+  flex: 0 0 auto;
+  max-width: 92px;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-test-result.ok {
+  color: var(--direct);
+}
+
+.profile-test-result.bad {
+  color: var(--danger);
 }
 
 .profile-item-name {
@@ -473,6 +523,40 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.profiles-layout.editor-closed {
+  gap: 0;
+}
+
+.editor-close {
+  display: grid;
+  flex: 0 0 auto;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  place-items: center;
+}
+
+.editor-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.editor-close:hover {
+  color: var(--danger);
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+#editor-panel[hidden] {
+  display: none;
 }
 
 .form-grid {
@@ -751,6 +835,56 @@ textarea.invalid {
   gap: 14px;
 }
 
+.rule-panels-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rule-panels-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.rule-panels-summary::-webkit-details-marker {
+  display: none;
+}
+
+.rule-panels-summary::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.6px solid var(--muted);
+  border-bottom: 1.6px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.rule-panels-details[open] .rule-panels-summary::before {
+  transform: rotate(45deg);
+}
+
+.rule-panels-summary .input-label {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.rule-panels-count {
+  padding: 1px 7px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
 .test-result {
   flex: 0 0 auto;
   font-size: 11.5px;
@@ -770,10 +904,51 @@ textarea.invalid {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+.route-test-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.route-test-summary::-webkit-details-marker {
+  display: none;
+}
+
+.route-test-summary::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.6px solid var(--muted);
+  border-bottom: 1.6px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.route-test[open] .route-test-summary::before {
+  transform: rotate(45deg);
+}
+
+.route-test-summary .input-label {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.route-test-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .route-test-head {

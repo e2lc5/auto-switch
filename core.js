@@ -27,7 +27,7 @@ export const LIMITS = Object.freeze({
   MIN_TIMEOUT_SEC: 3,
   MAX_TIMEOUT_SEC: 120,
   DEFAULT_TIMEOUT_SEC: 10,
-  MAX_LEARNED_EVENTS: 12,
+  MAX_FAILURES: 50,
 });
 
 export const STORAGE_KEYS = Object.freeze({
@@ -46,6 +46,9 @@ export const MESSAGE_TYPES = Object.freeze({
   SET_RULE_ROUTE: 'SET_RULE_ROUTE',
   TOGGLE_RULE_LOCK: 'TOGGLE_RULE_LOCK',
   TEST_PROFILE: 'TEST_PROFILE',
+  SET_AUTO_DEFAULT: 'SET_AUTO_DEFAULT',
+  SET_AUTO_TIMEOUT: 'SET_AUTO_TIMEOUT',
+  CLEAR_FAILURES: 'CLEAR_FAILURES',
 });
 
 const ENGLISH_UI = (() => {
@@ -113,8 +116,8 @@ export function createDefaultConfig() {
 export function createEmptyRuntime() {
   return {
     pending: 0,
-    learned: [],
-    lastLearnedAt: 0,
+    failures: [],
+    lastFailureAt: 0,
   };
 }
 
@@ -686,26 +689,45 @@ export function findBypassMatch(bypassList, host) {
   }
 }
 
-export function normalizeRuntime(raw) {  const defaults = createEmptyRuntime();
+export function normalizeRuntime(raw) {
+  const defaults = createEmptyRuntime();
   if (!raw || typeof raw !== 'object') return defaults;
 
   const pending = Number(raw.pending);
-  const lastLearnedAt = Number(raw.lastLearnedAt);
-  const learned = Array.isArray(raw.learned)
-    ? raw.learned
-      .filter((item) => item && typeof item === 'object' && typeof item.pattern === 'string')
-      .slice(0, LIMITS.MAX_LEARNED_EVENTS)
-      .map((item) => ({
-        pattern: normalizePattern(item.pattern),
+  const lastFailureAt = Number(raw.lastFailureAt);
+  const seen = new Set();
+  const failures = [];
+
+  if (Array.isArray(raw.failures)) {
+    for (const item of raw.failures) {
+      if (!item || typeof item !== 'object') continue;
+      if (failures.length >= LIMITS.MAX_FAILURES) break;
+      const pattern = normalizePattern(item.pattern);
+      if (!pattern || seen.has(pattern)) continue;
+      seen.add(pattern);
+      failures.push({
+        pattern,
         host: typeof item.host === 'string' ? item.host.slice(0, LIMITS.MAX_HOST_LENGTH) : '',
+        kind: item.kind === 'timeout' ? 'timeout' : 'reset',
+        tabId: Number.isInteger(Number(item.tabId)) && Number(item.tabId) >= 0 ? Number(item.tabId) : -1,
         at: Number(item.at) || 0,
-      }))
-      .filter((item) => item.pattern)
-    : [];
+        count: Number.isFinite(Number(item.count)) && Number(item.count) > 0 ? Math.floor(Number(item.count)) : 1,
+      });
+    }
+  }
 
   return {
     pending: Number.isInteger(pending) && pending > 0 ? pending : 0,
-    learned,
-    lastLearnedAt: Number.isFinite(lastLearnedAt) && lastLearnedAt > 0 ? lastLearnedAt : 0,
+    failures: failures.sort((a, b) => b.at - a.at),
+    lastFailureAt: Number.isFinite(lastFailureAt) && lastFailureAt > 0 ? lastFailureAt : 0,
   };
+}
+
+/**
+ * 需要用户处理的直连失败域名：已经被规则覆盖的不再展示。
+ */
+export function visibleFailures(config, runtime) {
+  const rules = config?.auto?.rules || [];
+  const list = runtime?.failures || [];
+  return list.filter((item) => !rules.some((rule) => rule.pattern === item.pattern));
 }

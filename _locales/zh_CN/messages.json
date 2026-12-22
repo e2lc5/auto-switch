@@ -24,7 +24,7 @@
     "message": "路由自检"
   },
   "routeTestHint": {
-    "message": "输入域名，查看当前规则与 Chrome 实际状态"
+    "message": "排查用，点击展开"
   },
   "routeTestPlaceholder": {
     "message": "x.com"
@@ -76,6 +76,39 @@
   },
   "badgeAuto": {
     "message": "Auto Switch · 自动模式"
+  },
+  "badgeFailures": {
+    "message": "{COUNT} 个域名直连失败"
+  },
+  "failTitle": {
+    "message": "直连失败"
+  },
+  "failDesc": {
+    "message": "超时或被直接断开的域名，点击「代理」加入代理地址"
+  },
+  "failClear": {
+    "message": "清空"
+  },
+  "failEmpty": {
+    "message": "暂无直连失败的域名"
+  },
+  "failNeedAuto": {
+    "message": "切换到「自动」模式后才会记录直连失败"
+  },
+  "failKindTimeout": {
+    "message": "超时"
+  },
+  "failKindReset": {
+    "message": "断开"
+  },
+  "failAdd": {
+    "message": "代理"
+  },
+  "failAddTitle": {
+    "message": "加入代理地址并保存"
+  },
+  "failCleared": {
+    "message": "已清空失败列表"
   },
   "modeDirect": {
     "message": "直连"
@@ -195,7 +228,7 @@
     "message": "自动模式"
   },
   "autoSectionDesc": {
-    "message": "自动模式按域名名单分流：直连区直接访问，代理区的域名及其子域名都走代理。直连连接超过判定时间仍未成功时，域名会自动移入代理区。"
+    "message": "自动模式按域名名单分流：直连区直接访问，代理区的域名及其全部子域名都走代理。直连超时或被直接断开的域名会列在弹窗里，点「代理」即可加入代理区。"
   },
   "defaultRouteLabel": {
     "message": "未匹配地址的默认通道"
@@ -207,7 +240,7 @@
     "message": "直连失败判定时间"
   },
   "timeoutHelp": {
-    "message": "直连连接在设定时间内没有建立成功，就把该域名移入代理地址区；被固定的规则不受影响。"
+    "message": "直连连接在设定时间内没有建立成功，就会进入弹窗的失败列表，可一键加入代理地址区。"
   },
   "timeoutUnit": {
     "message": "秒"
@@ -215,8 +248,14 @@
   "directListTitle": {
     "message": "直连地址"
   },
+  "rulesSectionTitle": {
+    "message": "路由配置"
+  },
+  "rulesCount": {
+    "message": "代理路由数量 {COUNT}"
+  },
   "directListDesc": {
-    "message": "始终直连，例如国内站点；可固定防止被自动迁移。"
+    "message": "始终直连，例如国内站点；可固定防止被误改。"
   },
   "proxyListTitle": {
     "message": "代理地址"
@@ -252,7 +291,7 @@
     "message": "没有匹配的地址"
   },
   "pinLockedTitle": {
-    "message": "已固定：不会被自动迁移，点击取消固定"
+    "message": "已固定：通道不会被改动，点击取消固定"
   },
   "pinUnlockedTitle": {
     "message": "未固定：点击固定到当前通道"
@@ -351,7 +390,7 @@
     "message": "已清空该区域"
   },
   "rulePinned": {
-    "message": "已固定，不会被自动迁移"
+    "message": "已固定，不会被自动改动"
   },
   "ruleLockedBlocked": {
     "message": "已固定，需先取消固定才能移动"
@@ -365,6 +404,12 @@
   "editorTitle": {
     "message": "编辑配置"
   },
+  "editorCloseTitle": {
+    "message": "收起编辑面板"
+  },
+  "listEditHint": {
+    "message": "点击条目编辑"
+  },
   "setActiveButton": {
     "message": "设为当前"
   },
@@ -373,6 +418,9 @@
   },
   "testButton": {
     "message": "测试"
+  },
+  "testProfileTitle": {
+    "message": "测试该代理是否可达"
   },
   "testRunning": {
     "message": "测试中…"

@@ -479,6 +479,155 @@ button {
   gap: 7px;
 }
 
+.fail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.fail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fail-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fail-title {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 750;
+}
+
+.fail-count {
+  min-width: 18px;
+  padding: 0 5px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  text-align: center;
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
+.fail-count.active {
+  color: #fff;
+  background: var(--danger);
+}
+
+.fail-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.fail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 262px;
+  overflow-y: auto;
+  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-width: thin;
+}
+
+.fail-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px 5px 7px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.fail-kind {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  font-size: 9.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  border-radius: 5px;
+}
+
+.fail-kind.timeout {
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.fail-kind.reset {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.fail-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fail-pattern {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fail-times {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 9.5px;
+}
+
+.fail-add {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 10px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--proxy);
+  border: 0;
+  border-radius: 7px;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.fail-add:hover {
+  background: #1d4ed8;
+}
+
+.fail-add:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.fail-empty {
+  padding: 14px 8px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
+}
+
 .proxy-warning {
   display: flex;
   flex-direction: column;

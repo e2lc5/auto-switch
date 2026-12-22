@@ -82,27 +82,16 @@
         </button>
       </section>
 
-      <section id="status-card" class="status-card" aria-live="polite">
-        <div class="status-loading">
-          <span class="spinner" aria-hidden="true"></span>
-          <span>Loading…</span>
-        </div>
-      </section>
-
-      <section class="profile-card">
-        <div class="profile-head">
-          <div class="profile-heading">
-            <span class="field-label" data-i18n="profileLabel">代理配置</span>
-            <span id="profile-hint" class="profile-hint"></span>
+      <section class="fail-card" aria-live="polite">
+        <div class="fail-head">
+          <div class="fail-heading">
+            <span class="fail-title" data-i18n="failTitle">直连失败</span>
+            <span id="fail-count" class="fail-count">0</span>
           </div>
-          <button id="edit-profiles" class="text-button" type="button" data-i18n="manageButton">管理</button>
+          <button id="clear-failures" class="text-button" type="button" data-i18n="failClear">清空</button>
         </div>
-        <div class="select-wrap">
-          <select id="profile-select" aria-label="profile" disabled>
-            <option>Loading…</option>
-          </select>
-          <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
-        </div>
+        <p class="fail-desc" data-i18n="failDesc">超时或被直接断开的域名，点击「代理」加入代理地址</p>
+        <div id="fail-list" class="fail-list"></div>
       </section>
     </main>
 

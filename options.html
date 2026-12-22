@@ -103,20 +103,27 @@
             </div>
             <p id="timeout-error" class="field-error" role="alert"></p>
 
-            <div class="route-test">
-              <div class="route-test-head">
+            <details class="route-test" id="route-test">
+              <summary class="route-test-summary">
                 <span class="input-label" data-i18n="routeTestLabel">路由自检</span>
                 <span class="route-test-hint" data-i18n="routeTestHint">输入域名，查看当前规则与 Chrome 实际状态</span>
+              </summary>
+              <div class="route-test-body">
+                <div class="route-test-row">
+                  <input id="route-test-input" type="text" data-i18n-placeholder="routeTestPlaceholder" autocomplete="off" spellcheck="false" maxlength="253">
+                  <button id="route-test-run" class="chip-button" type="button" data-i18n="routeTestRun">检测</button>
+                </div>
+                <p id="route-test-result" class="route-test-result" aria-live="polite"></p>
               </div>
-              <div class="route-test-row">
-                <input id="route-test-input" type="text" data-i18n-placeholder="routeTestPlaceholder" autocomplete="off" spellcheck="false" maxlength="253">
-                <button id="route-test-run" class="chip-button" type="button" data-i18n="routeTestRun">检测</button>
-              </div>
-              <p id="route-test-result" class="route-test-result" aria-live="polite"></p>
-            </div>
+            </details>
           </div>
 
-          <div class="rule-panels">
+          <details class="rule-panels-details" id="rule-panels">
+            <summary class="rule-panels-summary">
+              <span class="input-label" data-i18n="rulesSectionTitle">路由配置</span>
+              <span id="rules-count" class="rule-panels-count"></span>
+            </summary>
+            <div class="rule-panels">
             <section class="rule-panel" data-route="direct">
               <header class="rule-panel-head">
                 <div class="rule-panel-title">
@@ -156,7 +163,8 @@
               <p class="field-error" data-role="error"></p>
               <div class="rule-list" data-role="list"></div>
             </section>
-          </div>
+            </div>
+          </details>
         </div>
       </section>
 

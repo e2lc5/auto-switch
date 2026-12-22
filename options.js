@@ -14,6 +14,7 @@ import {
   normalizePattern,
   runPacForHost,
   sanitizeSettingsDraft,
+  validateAuto,
   validateSettingsDraft,
 } from './core.js';
 import { applyI18n, t } from './i18n.js';
@@ -41,10 +42,11 @@ const EDITOR_TEMPLATE = `
       <p class="editor-subtitle" data-role="subtitle"></p>
     </div>
     <div class="editor-head-actions">
-      <button class="chip-button" type="button" data-action="test">${t('testButton')}</button>
       <button class="chip-button" type="button" data-action="set-active"></button>
       <button class="danger-ghost-button compact" type="button" data-action="delete">${t('deleteProfileButton')}</button>
-      <span class="test-result" data-role="test-result" aria-live="polite"></span>
+      <button class="icon-button editor-close" type="button" data-action="close" title="${t('editorCloseTitle')}" aria-label="${t('editorCloseTitle')}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
     </div>
   </div>
   <div class="form-grid">
@@ -100,6 +102,7 @@ const els = {
   modePill: document.getElementById('mode-pill'),
   profileList: document.getElementById('profile-list'),
   profileCount: document.getElementById('profile-count'),
+  profilesLayout: document.querySelector('.profiles-layout'),
   editorPanel: document.getElementById('editor-panel'),
   addProfile: document.getElementById('add-profile'),
   defaultRoute: document.getElementById('default-route'),
@@ -108,6 +111,7 @@ const els = {
   routeTestInput: document.getElementById('route-test-input'),
   routeTestRun: document.getElementById('route-test-run'),
   routeTestResult: document.getElementById('route-test-result'),
+  rulesCount: document.getElementById('rules-count'),
   exportConfig: document.getElementById('export-config'),
   importConfig: document.getElementById('import-config'),
   importFile: document.getElementById('import-file'),
@@ -145,6 +149,7 @@ let persistedMode = MODES.DIRECT;
 let persisted = null;
 let draft = null;
 let selectedId = null;
+let editorOpen = false;
 let validationErrors = null;
 let editorEls = null;
 let busy = false;
@@ -179,20 +184,10 @@ function numberKey(value) {
   return Number.isFinite(number) ? String(number) : raw;
 }
 
+// 地址名单与默认通道是即时保存的，这里只比较需要手动保存的代理配置
 function serializeSettings(settings) {
   return JSON.stringify({
     activeProfileId: settings.activeProfileId,
-    auto: {
-      defaultRoute: settings.auto?.defaultRoute,
-      timeoutSec: numberKey(settings.auto?.timeoutSec),
-      rules: (settings.auto?.rules || []).map((rule) => ({
-        id: rule.id,
-        pattern: rule.pattern,
-        route: rule.route,
-        locked: Boolean(rule.locked),
-        auto: Boolean(rule.auto),
-      })),
-    },
     profiles: settings.profiles.map((profile) => ({
       id: profile.id,
       name: String(profile.name ?? '').trim(),
@@ -240,48 +235,49 @@ async function sendMessage(message) {
 }
 
 /**
- * 测试当前表单里的代理是否可达（未保存的改动也会一起测试）。
+ * 测试某个代理配置是否可达。结果缓存在 testResults 里，列表重绘后仍然保留。
+ * 使用草稿里的配置，因此未保存的修改也会被测试。
  */
-async function runProxyTest() {
-  const selected = getSelectedProfile();
-  if (!selected || !editorEls || busy) return;
+const testResults = new Map();
 
-  const button = editorEls.test;
-  const output = editorEls.testResult;
+async function testProfileFromList(profile) {
+  if (!profile || busy) return;
+  if (testResults.get(profile.id)?.status === 'running') return;
 
-  button.disabled = true;
-  button.textContent = t('testRunning');
-  output.className = 'test-result';
-  output.textContent = '';
-  output.removeAttribute('title');
+  testResults.set(profile.id, { status: 'running' });
+  renderProfileList();
 
   try {
     const response = await sendMessage({
       type: MESSAGE_TYPES.TEST_PROFILE,
       profile: {
-        ...selected,
-        bypassList: [...(selected.bypassList || [])],
+        ...profile,
+        bypassList: [...(profile.bypassList || [])],
       },
     });
     if (!response?.ok) throw new Error(response?.error || t('actionFailed'));
 
     const result = response.result || {};
     if (result.ok) {
-      output.textContent = t('testOk').replace('{MS}', String(result.latencyMs));
-      output.classList.add('ok');
+      testResults.set(profile.id, {
+        status: 'ok',
+        text: t('testOk').replace('{MS}', String(result.latencyMs)),
+      });
     } else {
-      output.textContent = t('testFail');
-      output.classList.add('bad');
-      output.title = t('testFailDetail').replace('{MESSAGE}', result.error || 'unreachable');
+      testResults.set(profile.id, {
+        status: 'fail',
+        text: t('testFail'),
+        title: t('testFailDetail').replace('{MESSAGE}', result.error || 'unreachable'),
+      });
     }
   } catch (error) {
-    output.textContent = t('testFail');
-    output.classList.add('bad');
-    output.title = error?.message || '';
-  } finally {
-    button.disabled = false;
-    button.textContent = t('testButton');
+    testResults.set(profile.id, {
+      status: 'fail',
+      text: t('testFail'),
+      title: error?.message || '',
+    });
   }
+  renderProfileList();
 }
 
 function modeLabel(mode) {  const key = mode === MODES.PROXY ? 'modeProxy' : mode === MODES.AUTO ? 'modeAuto' : 'modeDirect';
@@ -337,9 +333,9 @@ function renderProfileList() {
 
   for (const profile of draft.profiles) {
     const selected = profile.id === selectedId;
-    const item = el('button', `profile-item${selected ? ' selected' : ''}`);
-    item.type = 'button';
+    const item = el('div', `profile-item${selected ? ' selected' : ''}`);
     item.dataset.id = profile.id;
+    item.tabIndex = 0;
     item.setAttribute('role', 'option');
     item.setAttribute('aria-selected', String(selected));
 
@@ -361,12 +357,43 @@ function renderProfileList() {
     if (profile.id === draft.activeProfileId) {
       item.append(el('span', 'badge badge-current', t('activeButton')));
     }
+
+    // 明细右侧：测试该代理是否可达
+    const result = testResults.get(profile.id);
+    const actions = el('span', 'profile-item-actions');
+    const test = el(
+      'button',
+      'profile-test',
+      result?.status === 'running' ? t('testRunning') : t('testButton'),
+    );
+    test.type = 'button';
+    test.disabled = result?.status === 'running';
+    test.title = t('testProfileTitle');
+    test.addEventListener('click', (event) => {
+      event.stopPropagation();
+      testProfileFromList(profile);
+    });
+    actions.append(test);
+
+    if (result && result.status !== 'running') {
+      const output = el('span', `profile-test-result ${result.status === 'ok' ? 'ok' : 'bad'}`, result.text);
+      if (result.title) output.title = result.title;
+      actions.append(output);
+    }
+    item.append(actions);
+
     item.addEventListener('click', () => selectProfile(profile.id));
+    item.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      selectProfile(profile.id);
+    });
     list.append(item);
   }
 
   list.scrollTop = previousScrollTop;
-  els.profileCount.textContent = t('profileCount').replace('{COUNT}', String(draft.profiles.length));
+  const count = t('profileCount').replace('{COUNT}', String(draft.profiles.length));
+  els.profileCount.textContent = editorOpen ? count : `${count} · ${t('listEditHint')}`;
 }
 
 function renderTimeoutError() {
@@ -498,6 +525,11 @@ function renderRulePanels() {
     if (panel.message) message = panel.message;
     panel.error.textContent = message;
   }
+
+  // 折叠时也能看到路由数量
+  if (els.rulesCount) {
+    els.rulesCount.textContent = t('rulesCount').replace('{COUNT}', String(rules.length));
+  }
 }
 
 function renderAutoSettings() {
@@ -596,10 +628,17 @@ async function runRouteTest() {
 
 function renderEditor() {
   if (!draft) return;
+
+  // 编辑面板默认收起：点左侧条目才展开，避免占满右半屏
+  els.profilesLayout.classList.toggle('editor-closed', !editorOpen);
+  els.editorPanel.hidden = !editorOpen;
+
   const selected = getSelectedProfile();
-  if (!selected) {
+  if (!editorOpen || !selected) {
     editorEls = null;
-    els.editorPanel.replaceChildren(el('div', 'empty-state', t('selectProfileHint')));
+    if (editorOpen) {
+      els.editorPanel.replaceChildren(el('div', 'empty-state', t('selectProfileHint')));
+    }
     return;
   }
 
@@ -619,8 +658,7 @@ function renderEditor() {
     subtitle: query('[data-role="subtitle"]'),
     activeBadge: query('[data-role="active-badge"]'),
     setActive: query('[data-action="set-active"]'),
-    test: query('[data-action="test"]'),
-    testResult: query('[data-role="test-result"]'),
+    close: query('[data-action="close"]'),
     deleteButton: query('[data-action="delete"]'),
     togglePassword: query('[data-action="toggle-password"]'),
   };
@@ -668,7 +706,11 @@ function renderEditor() {
   });
 
   editorEls.setActive.addEventListener('click', setActiveProfileInDraft);
-  editorEls.test.addEventListener('click', runProxyTest);
+  editorEls.close.addEventListener('click', () => {
+    editorOpen = false;
+    renderEditor();
+    renderProfileList();
+  });
   editorEls.deleteButton.addEventListener('click', deleteSelectedProfile);
   editorEls.togglePassword.addEventListener('click', () => {
     const reveal = editorEls.password.type === 'password';
@@ -689,8 +731,10 @@ function updateSelectedField(field, value, affectsList) {
 }
 
 function selectProfile(profileId) {
-  if (!draft || profileId === selectedId) return;
+  if (!draft) return;
+  if (profileId === selectedId && editorOpen) return;
   selectedId = profileId;
+  editorOpen = true;
   renderProfileList();
   renderEditor();
 }
@@ -745,6 +789,7 @@ function addProfile() {
   const profile = createDefaultProfile({ id: createId(), name, bypassList: [...DEFAULT_BYPASS_LIST] });
   draft.profiles.push(profile);
   selectedId = profile.id;
+  editorOpen = true;
   renderAll();
 
   requestAnimationFrame(() => {
@@ -757,42 +802,78 @@ function addProfile() {
   });
 }
 
-function moveRule(rule) {
+/**
+ * 地址名单 / 默认通道 / 判定时间都是即时保存：成功后用服务器返回的配置刷新右侧状态，
+ * 不会影响尚未保存的代理配置草稿。
+ */
+async function runAutoAction(message, successMessage) {
+  let response;
+  try {
+    response = await chrome.runtime.sendMessage(message);
+  } catch {
+    showToast(t('backgroundUnavailable'));
+    return false;
+  }
+  if (!response) {
+    showToast(t('backgroundNoResponse'));
+    return false;
+  }
+  if (!response.ok) {
+    showToast(response.error || t('actionFailed'));
+    return false;
+  }
+
+  const server = cloneSettings(response.state.config);
+  persisted = server;
+  persistedMode = response.state.config.mode;
+  if (draft) {
+    draft.auto = server.auto;
+    if (!draft.profiles.some((profile) => profile.id === draft.activeProfileId)) {
+      draft.activeProfileId = server.activeProfileId;
+      selectedId = server.activeProfileId;
+    }
+  }
+  renderAutoSettings();
+  renderModePill();
+  updateDirtyUi();
+  if (successMessage) showToast(successMessage);
+  return true;
+}
+
+async function moveRule(rule) {
   if (rule.locked) {
     showToast(t('ruleLockedBlocked'));
     return;
   }
-  rule.route = rule.route === ROUTES.PROXY ? ROUTES.DIRECT : ROUTES.PROXY;
-  rule.locked = true;
-  rule.auto = false;
-  renderRulePanels();
-  updateDirtyUi();
-  showToast(rule.route === ROUTES.PROXY ? t('ruleMovedProxy') : t('ruleMovedDirect'));
+  const target = rule.route === ROUTES.PROXY ? ROUTES.DIRECT : ROUTES.PROXY;
+  const ok = await runAutoAction(
+    { type: MESSAGE_TYPES.SET_RULE_ROUTE, ruleId: rule.id, route: target },
+    target === ROUTES.PROXY ? t('ruleMovedProxy') : t('ruleMovedDirect'),
+  );
+  if (ok) renderRulePanels();
 }
 
-function togglePin(rule) {
-  rule.locked = !rule.locked;
-  if (rule.locked) rule.auto = false;
-  renderRulePanels();
-  updateDirtyUi();
-  showToast(t(rule.locked ? 'rulePinned' : 'ruleUnpinned'));
+async function togglePin(rule) {
+  const ok = await runAutoAction(
+    { type: MESSAGE_TYPES.TOGGLE_RULE_LOCK, ruleId: rule.id },
+    t(rule.locked ? 'ruleUnpinned' : 'rulePinned'),
+  );
+  if (ok) renderRulePanels();
 }
 
-function deleteRule(rule) {
+async function deleteRule(rule) {
   if (!draft) return;
-  const index = draft.auto.rules.indexOf(rule);
-  if (index < 0) return;
-  draft.auto.rules.splice(index, 1);
-  renderRulePanels();
-  updateDirtyUi();
-  showToast(t('ruleDeleted'));
+  const ok = await runAutoAction(
+    { type: MESSAGE_TYPES.DELETE_RULE, ruleId: rule.id },
+    t('ruleDeleted'),
+  );
+  if (ok) renderRulePanels();
 }
 
-function addRule(route) {
+async function addRule(route) {
   const panel = panels[route];
   if (!draft || !panel) return;
-  const raw = panel.input.value;
-  const pattern = normalizePattern(raw);
+  const pattern = normalizePattern(panel.input.value);
   panel.message = '';
 
   if (!pattern) {
@@ -812,17 +893,20 @@ function addRule(route) {
     return;
   }
 
-  draft.auto.rules.push({ id: createId(), pattern, route, locked: false, auto: false });
+  const ok = await runAutoAction(
+    { type: MESSAGE_TYPES.ADD_RULE, pattern, route },
+    t('ruleAdded'),
+  );
+  if (!ok) return;
+
   panel.input.value = '';
   panel.query = '';
   panel.search.value = '';
   renderRulePanels();
-  updateDirtyUi();
-  showToast(t('ruleAdded'));
   panel.input.focus();
 }
 
-function clearRules(route) {
+async function clearRules(route) {
   if (!draft) return;
   const panel = panels[route];
   const rules = draft.auto.rules.filter((rule) => rule.route === route);
@@ -830,11 +914,9 @@ function clearRules(route) {
   const confirmKey = route === ROUTES.DIRECT ? 'clearConfirmDirect' : 'clearConfirmProxy';
   if (!window.confirm(t(confirmKey))) return;
 
-  draft.auto.rules = draft.auto.rules.filter((rule) => rule.route !== route);
   panel.message = '';
-  renderRulePanels();
-  updateDirtyUi();
-  showToast(t('rulesCleared'));
+  const ok = await runAutoAction({ type: MESSAGE_TYPES.CLEAR_RULES, route }, t('rulesCleared'));
+  if (ok) renderRulePanels();
 }
 
 function renderAll() {
@@ -905,7 +987,11 @@ async function saveChanges() {
     const firstInvalid = draft.profiles.find((profile) => validation.fieldErrors[profile.id]);
     if (firstInvalid && firstInvalid.id !== selectedId) {
       selectedId = firstInvalid.id;
+      editorOpen = true;
       renderProfileList();
+      renderEditor();
+    } else if (firstInvalid && !editorOpen) {
+      editorOpen = true;
       renderEditor();
     } else {
       renderFieldErrors();
@@ -1120,20 +1206,38 @@ function bindStaticEvents() {
     }
   });
 
+  // 判定时间也是即时保存：输入时仅做本地校验，失焦/回车时提交
   els.autoTimeout.addEventListener('input', () => {
     if (!draft) return;
-    draft.auto.timeoutSec = els.autoTimeout.value;
-    if (validationErrors?.autoErrors?.fieldErrors) delete validationErrors.autoErrors.fieldErrors.timeoutSec;
+    const autoErrors = validateAuto({ ...draft.auto, timeoutSec: els.autoTimeout.value });
+    validationErrors = { ...(validationErrors || {}), autoErrors };
     renderTimeoutError();
-    updateDirtyUi();
+  });
+
+  els.autoTimeout.addEventListener('change', async () => {
+    if (!draft) return;
+    const value = els.autoTimeout.value;
+    const autoErrors = validateAuto({ ...draft.auto, timeoutSec: value });
+    if (autoErrors.fieldErrors.timeoutSec) {
+      validationErrors = { ...(validationErrors || {}), autoErrors };
+      renderTimeoutError();
+      return;
+    }
+    if (Number(value) !== Number(draft.auto.timeoutSec)) {
+      const ok = await runAutoAction(
+        { type: MESSAGE_TYPES.SET_AUTO_TIMEOUT, timeoutSec: value },
+        t('settingsSaved'),
+      );
+      if (!ok) renderAutoSettings();
+    }
   });
 
   for (const button of routeButtons) {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', async () => {
       if (!draft) return;
-      draft.auto.defaultRoute = button.dataset.route === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
-      renderDefaultRoute();
-      updateDirtyUi();
+      const route = button.dataset.route === ROUTES.PROXY ? ROUTES.PROXY : ROUTES.DIRECT;
+      if (draft.auto.defaultRoute === route) return;
+      await runAutoAction({ type: MESSAGE_TYPES.SET_AUTO_DEFAULT, route }, t('settingsSaved'));
     });
   }
 

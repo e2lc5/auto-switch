@@ -24,7 +24,7 @@
     "message": "Route self-check"
   },
   "routeTestHint": {
-    "message": "Enter a domain to see the rule result and Chrome's actual state"
+    "message": "For troubleshooting, click to expand"
   },
   "routeTestPlaceholder": {
     "message": "x.com"
@@ -76,6 +76,39 @@
   },
   "badgeAuto": {
     "message": "Auto Switch · Auto"
+  },
+  "badgeFailures": {
+    "message": "{COUNT} domains failed when direct"
+  },
+  "failTitle": {
+    "message": "Direct failures"
+  },
+  "failDesc": {
+    "message": "Domains that timed out or were dropped. Click Proxy to add them."
+  },
+  "failClear": {
+    "message": "Clear"
+  },
+  "failEmpty": {
+    "message": "No direct failures"
+  },
+  "failNeedAuto": {
+    "message": "Direct failures are only recorded in Auto mode"
+  },
+  "failKindTimeout": {
+    "message": "Timeout"
+  },
+  "failKindReset": {
+    "message": "Dropped"
+  },
+  "failAdd": {
+    "message": "Proxy"
+  },
+  "failAddTitle": {
+    "message": "Add to the proxy list and save"
+  },
+  "failCleared": {
+    "message": "Failure list cleared"
   },
   "modeDirect": {
     "message": "Direct"
@@ -195,7 +228,7 @@
     "message": "Auto mode"
   },
   "autoSectionDesc": {
-    "message": "Auto mode splits traffic by domain: direct addresses connect straight, proxy addresses and all their subdomains use the proxy. Direct connections that fail to connect within the limit move to the proxy list automatically."
+    "message": "Auto mode splits traffic by domain: direct addresses connect straight, proxy addresses and all their subdomains use the proxy. Domains that time out or get dropped show up in the popup; click Proxy to add them."
   },
   "defaultRouteLabel": {
     "message": "Default route for unmatched addresses"
@@ -207,7 +240,7 @@
     "message": "Direct failure timeout"
   },
   "timeoutHelp": {
-    "message": "If a direct connection is not established within this time, the domain moves to the proxy list. Pinned rules are never moved."
+    "message": "If a direct connection is not established within this time, the domain is listed in the popup where you can add it to the proxy list."
   },
   "timeoutUnit": {
     "message": "s"
@@ -215,8 +248,14 @@
   "directListTitle": {
     "message": "Direct addresses"
   },
+  "rulesSectionTitle": {
+    "message": "Routing rules"
+  },
+  "rulesCount": {
+    "message": "{COUNT} routes"
+  },
   "directListDesc": {
-    "message": "Always direct, e.g. local sites. Pin an entry to keep it from being moved."
+    "message": "Always direct, e.g. local sites. Pin an entry to protect it."
   },
   "proxyListTitle": {
     "message": "Proxy addresses"
@@ -252,7 +291,7 @@
     "message": "No matching addresses"
   },
   "pinLockedTitle": {
-    "message": "Pinned: never moved automatically. Click to unpin"
+    "message": "Pinned: the route will not change. Click to unpin"
   },
   "pinUnlockedTitle": {
     "message": "Not pinned: click to pin to the current route"
@@ -351,7 +390,7 @@
     "message": "List cleared"
   },
   "rulePinned": {
-    "message": "Pinned, it will not be moved automatically"
+    "message": "Pinned, the route will not be changed automatically"
   },
   "ruleLockedBlocked": {
     "message": "Pinned: unpin before moving"
@@ -365,6 +404,12 @@
   "editorTitle": {
     "message": "Edit profile"
   },
+  "editorCloseTitle": {
+    "message": "Hide the editor"
+  },
+  "listEditHint": {
+    "message": "click an entry to edit"
+  },
   "setActiveButton": {
     "message": "Set as current"
   },
@@ -373,6 +418,9 @@
   },
   "testButton": {
     "message": "Test"
+  },
+  "testProfileTitle": {
+    "message": "Test whether this proxy is reachable"
   },
   "testRunning": {
     "message": "Testing…"

@@ -18,8 +18,10 @@ import {
   resolveRoute,
   sanitizeSettingsDraft,
   toBaseDomain,
+  validateAuto,
   validateProfile,
   validateSettingsDraft,
+  visibleFailures,
 } from './core.js';
 
 const DIRECT_CONFIG = Object.freeze({ mode: 'direct' });
@@ -28,9 +30,20 @@ const REQUEST_FILTER = Object.freeze({
 });
 const MAX_PENDING = 200;
 
+// 直连被"直接断开"的错误码（超时另外由计时器判定）
+const DIRECT_BREAK_ERRORS = new Set([
+  'net::ERR_CONNECTION_RESET',
+  'net::ERR_CONNECTION_CLOSED',
+  'net::ERR_CONNECTION_FAILED',
+  'net::ERR_CONNECTION_TIMED_OUT',
+  'net::ERR_TIMED_OUT',
+  'net::ERR_EMPTY_RESPONSE',
+]);
+
 let initialized = false;
 let queue = Promise.resolve();
 let cachedConfig = null;
+let cachedRuntime = null;
 const pending = new Map();
 const authAttempted = new Set();
 
@@ -90,10 +103,13 @@ async function writeConfig(config) {
 async function readRuntime() {
   const key = STORAGE_KEYS.RUNTIME;
   const stored = await chrome.storage.session.get(key);
-  return normalizeRuntime(stored[key]);
+  const runtime = normalizeRuntime(stored[key]);
+  cachedRuntime = runtime;
+  return runtime;
 }
 
 async function writeRuntime(runtime) {
+  cachedRuntime = runtime;
   await chrome.storage.session.set({ [STORAGE_KEYS.RUNTIME]: runtime });
 }
 
@@ -111,11 +127,19 @@ function updateBadge(config) {
       ? `${chrome.i18n.getMessage('badgeProxy') || 'Auto Switch · 代理'} · ${profile.name}`
       : chrome.i18n.getMessage('badgeProxy') || 'Auto Switch · 代理';
   } else if (mode === MODES.AUTO) {
-    text = 'A';
-    color = '#7c3aed';
-    const count = config.auto?.rules?.length || 0;
-    const template = chrome.i18n.getMessage('badgeAuto') || 'Auto Switch · 自动（{COUNT} 条规则）';
-    title = template.replace('{COUNT}', String(count));
+    const failures = visibleFailures(config, cachedRuntime);
+    if (failures.length) {
+      text = failures.length > 99 ? '99+' : String(failures.length);
+      color = '#dc2626';
+      const template = chrome.i18n.getMessage('badgeFailures') || '{COUNT} 个域名直连失败';
+      title = template.replace('{COUNT}', String(failures.length));
+    } else {
+      text = 'A';
+      color = '#7c3aed';
+      const count = config.auto?.rules?.length || 0;
+      const template = chrome.i18n.getMessage('badgeAuto') || 'Auto Switch · 自动（{COUNT} 条规则）';
+      title = template.replace('{COUNT}', String(count));
+    }
   }
 
   const tasks = [
@@ -172,7 +196,7 @@ function assertModeUsable(config) {
 function buildState(config, runtime) {
   return {
     config,
-    runtime: { ...runtime, pending: pending.size },
+    runtime: { ...runtime, pending: pending.size, failures: visibleFailures(config, runtime) },
     now: Date.now(),
   };
 }
@@ -215,61 +239,50 @@ function trackRequestSync(details) {
   const requestId = details.requestId || `anon-${Date.now()}-${Math.random()}`;
   const timer = setTimeout(() => {
     pending.delete(requestId);
-    run(() => handleTimeout(host)).catch(() => {});
+    run(() => recordFailure(host, 'timeout', details.tabId)).catch(() => {});
   }, timeoutSec * 1000);
 
   pending.set(requestId, { host, timer, startedAt: Date.now() });
 }
 
 /**
- * 直连连接超时：把该域名（归并到主域名）迁移到代理地址区。
- * 被固定（locked）的规则保持用户选择，不再自动迁移。
+ * 记录一次直连失败（超时或被重置），按 *.主域 归并，供弹窗里一键加入代理。
+ * 已有规则覆盖的域名直接忽略。
  */
-async function handleTimeout(host) {
+async function recordFailure(host, kind, tabId = -1) {
   const config = await readConfig();
   if (config.mode !== MODES.AUTO) return;
+  if (config.auto.defaultRoute === ROUTES.PROXY && !findRuleForHost(config.auto.rules, host)) return;
+  if (findRuleForHost(config.auto.rules, host)) return;
 
-  const rules = config.auto.rules;
-  const existing = findRuleForHost(rules, host);
-  if (existing) {
-    if (existing.locked) return;
-    if (existing.route === ROUTES.PROXY) return;
-    existing.route = ROUTES.PROXY;
-    existing.auto = true;
-  } else {
-    if (config.auto.defaultRoute === ROUTES.PROXY) return;
-    const base = toBaseDomain(host);
-    if (!base) return;
-    const pattern = `*.${base}`;
-    if (rules.length >= LIMITS.MAX_RULES) return;
-    if (rules.some((rule) => rule.pattern === pattern)) return;
-    rules.push({
-      id: createId(),
-      pattern,
-      route: ROUTES.PROXY,
-      locked: false,
-      auto: true,
-    });
-  }
-
-  if (!Object.values(MODES).includes(config.mode)) return;
-
-  await writeConfig(config);
-  try {
-    await applyProxy(config);
-  } catch (error) {
-    console.error('[Auto Switch] 自动迁移后应用 PAC 失败', error);
-  }
-  updateBadge(config);
+  const base = toBaseDomain(host);
+  if (!base) return;
+  const pattern = `*.${base}`;
 
   const runtime = await readRuntime();
-  const pattern = existing ? existing.pattern : `*.${toBaseDomain(host)}`;
-  runtime.learned = [
-    { pattern, host, at: Date.now() },
-    ...runtime.learned.filter((item) => item.pattern !== pattern),
-  ].slice(0, LIMITS.MAX_LEARNED_EVENTS);
-  runtime.lastLearnedAt = Date.now();
+  const existing = runtime.failures.find((item) => item.pattern === pattern);
+  if (existing) {
+    existing.host = host;
+    existing.kind = kind;
+    existing.at = Date.now();
+    existing.count += 1;
+    if (Number.isInteger(tabId) && tabId >= 0) existing.tabId = tabId;
+  } else {
+    if (runtime.failures.length >= LIMITS.MAX_FAILURES) {
+      runtime.failures.pop();
+    }
+    runtime.failures.unshift({
+      pattern,
+      host,
+      kind,
+      tabId: Number.isInteger(tabId) && tabId >= 0 ? tabId : -1,
+      at: Date.now(),
+      count: 1,
+    });
+  }
+  runtime.lastFailureAt = Date.now();
   await writeRuntime(runtime);
+  updateBadge(config);
 }
 
 async function setMode(mode) {
@@ -425,6 +438,46 @@ async function toggleRuleLock(payload) {
   return buildState(config, await readRuntime());
 }
 
+async function setAutoDefault(route) {
+  if (!Object.values(ROUTES).includes(route)) {
+    throw userError(tr('errRouteInvalid', '通道无效'));
+  }
+
+  const config = await readConfig();
+  if (config.auto.defaultRoute !== route) {
+    config.auto.defaultRoute = route;
+    await writeConfig(config);
+    if (config.mode === MODES.AUTO) await applyProxy(config);
+    updateBadge(config);
+  }
+  return buildState(config, await readRuntime());
+}
+
+async function setAutoTimeout(value) {
+  const config = await readConfig();
+  const autoErrors = validateAuto({ ...config.auto, timeoutSec: value });
+  if (autoErrors.fieldErrors.timeoutSec) {
+    throw userError(autoErrors.fieldErrors.timeoutSec);
+  }
+
+  const timeoutSec = Number(value);
+  if (config.auto.timeoutSec !== timeoutSec) {
+    config.auto.timeoutSec = timeoutSec;
+    await writeConfig(config);
+  }
+  return buildState(config, await readRuntime());
+}
+
+async function clearFailures() {
+  const config = await readConfig();
+  const runtime = await readRuntime();
+  runtime.failures = [];
+  runtime.lastFailureAt = 0;
+  await writeRuntime(runtime);
+  updateBadge(config);
+  return buildState(config, runtime);
+}
+
 async function getState() {
   const config = await readConfig();
   return buildState(config, await readRuntime());
@@ -516,6 +569,12 @@ async function handleMessage(message) {
       return { state: await toggleRuleLock(message) };
     case MESSAGE_TYPES.TEST_PROFILE:
       return { result: await testProfile(message.profile) };
+    case MESSAGE_TYPES.SET_AUTO_DEFAULT:
+      return { state: await setAutoDefault(message.route) };
+    case MESSAGE_TYPES.SET_AUTO_TIMEOUT:
+      return { state: await setAutoTimeout(message.timeoutSec) };
+    case MESSAGE_TYPES.CLEAR_FAILURES:
+      return { state: await clearFailures() };
     default:
       throw userError(tr('errUnknownAction', '未知操作'));
   }
@@ -566,6 +625,19 @@ chrome.webRequest.onCompleted.addListener((details) => {
 
 chrome.webRequest.onErrorOccurred.addListener((details) => {
   clearPending(details.requestId);
+
+  if (!cachedConfig || cachedConfig.mode !== MODES.AUTO) return;
+  if (details.tabId < 0) return;
+  if (!DIRECT_BREAK_ERRORS.has(details.error)) return;
+
+  const host = getRequestHost(details.url);
+  if (!host || isLocalHost(host)) return;
+  if (resolveRoute(cachedConfig, host) !== ROUTES.DIRECT) return;
+
+  const kind = details.error === 'net::ERR_TIMED_OUT' || details.error === 'net::ERR_CONNECTION_TIMED_OUT'
+    ? 'timeout'
+    : 'reset';
+  run(() => recordFailure(host, kind, details.tabId)).catch(() => {});
 }, REQUEST_FILTER);
 
 chrome.webRequest.onAuthRequired.addListener(
